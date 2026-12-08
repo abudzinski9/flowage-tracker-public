@@ -1,0 +1,46 @@
+# Flowage Tracker
+
+**What it is:** a small site and a daily data logger for the Turtle-Flambeau Flowage (Wisconsin). It saves Xcel Energy's posted lake level (elevation, ft) and dam outflow (cfs) once a day, adds older history where any could be found (every point labelled with its source), and shows it all on a phone-friendly page: current reading with a lake gauge, level over time, outflow over time, same-time-of-year comparison, and a "last updated" stamp.
+
+**Requested:** Dec 7, 2026, 9:42 PM CT: a public-facing website that tracks the Turtle-Flambeau Flowage water level and dam flow rates that Xcel Energy posts daily, with historical data where it can be found.
+
+Source page: https://corporate.my.xcelenergy.com/s/energy/sources/hydro.
+
+**Status (2026-12-07, 10:20 PM CT):** first build done and self-checked (qa/run-2026-12-07-self-check.md: PASS). This repo (`abudzinski9/flowage-tracker-public`) is PRIVATE for now. GitHub Pages is chosen as the host but is NOT enabled; go-live waits for Lemon's audit to pass (steps in `TASKS.md`, unit U7). `abudzinski9/flowage-tracker` is the private archive of earlier work. See `CUT-2026-12-07.md` (acceptance checks), `TASKS.md` (units), `HISTORY-SOURCES.md` (what history was and was not found), `qa/` (check results).
+
+## How to run (Windows, VS Code, Python 3.9+; scraper and checks use only the standard library)
+```
+python scrape.py                      # get today's reading from Xcel, update data/readings.csv
+python scrape.py --dry-run            # print only
+python tests/test_scrape.py           # fixture tests for the scraper
+
+python scripts/backfill_wayback.py    # history: Wayback copies of Xcel's old page
+python scripts/backfill_usgs.py       # history: USGS river flow (own series)
+python scripts/backfill_tfftl.py      # history: one number from a 2026 association newsletter (needs pdftotext + the PDF, see the script)
+python scripts/backfill_ferc.py       # FERC search (needs Playwright; finds no data points, see HISTORY-SOURCES.md)
+python scripts/combine_history.py     # -> data/history.csv
+python scripts/check_history.py       # row counts per source, labelling checks
+
+python scripts/build_site_data.py     # copy data into site/data/
+python -m http.server 8000            # then open http://localhost:8000/site/
+python tests/test_site.py             # site test (needs: pip install playwright, playwright install chromium)
+```
+
+## Where the data comes from
+- **Live (daily):** Xcel Energy hydro page. The numbers are not in the page HTML. The page asks Salesforce for a CMS item (content key `MCHDURTK7LIJAZLJCZSBVANJ5M54`) and fills them in with JavaScript. `scrape.py` makes the same request with plain HTTP (no browser), reads Turtle-Flambeau's elevation, discharge, full pool and water temp, and the "Information last updated" date. A direct public CMS URL is the backup path inside the script.
+- **History:** Wayback Machine copies of Xcel's old page (2015-2020), USGS river-flow gauges (1914-1961), one newsletter quote. Details, URLs and the "not found" list: `HISTORY-SOURCES.md`.
+- Xcel says its data is provisional and can be revised. If the same date is read again with new numbers, the newest numbers replace the row.
+
+## Files
+- `data/readings.csv`: live log, one row per date. `date, elevation_ft, outflow_cfs, full_pool_ft, water_temp_f, xcel_published_utc, source, fetched_at`.
+- `data/history.csv`: all backfill points, long format. `date, series, value, unit, source, source_detail`. Series: `elevation_ft`, `outflow_cfs`, `water_temp_f`, and `usgs_river_flow_cfs` (river flow at a USGS gauge; not the same as dam outflow, never mixed in).
+- `data/raw/`: raw downloads or excerpts for each source. `data/raw_full/` (not in git) holds full saved pages and PDFs.
+- `site/`: the static site (plain HTML/JS/CSS, no libraries). `media/`: test screenshots.
+
+## Schedule (same pattern as the Spotify logger)
+- `.github/workflows/scrape.yml`: runs `scrape.py` twice a day (cron 21:17 and 03:17 UTC) and on manual dispatch; commits changes to the CSV and site data. It uses no secrets.
+- Box backup: `scripts/backup_check.py` asks GitHub whether the workflow succeeded in the last 20 hours; if not it dispatches it, and with `--local-push` it scrapes on the box and pushes. Needs a Grok Bot routine, see below.
+- **Routine needed (not created):** daily at 4:30 PM CT, "Flowage tracker backup check": run `python3 /workspace/shared/projects/flowage-tracker-public/scripts/backup_check.py --local-push`; stay quiet unless it prints FAIL.
+
+## Rules
+Public data only in git. No keys, no personal, finance, betting or SpaceX data. Nothing hosted until the code audit passes.

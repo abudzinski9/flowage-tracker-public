@@ -1,0 +1,47 @@
+# Flowage Tracker: units (eng-loop). Repo: abudzinski9/flowage-tracker-public (private until go-live, branch main).
+
+| Unit | AC | State | Waiting on |
+|---|---|---|---|
+| U1 scrape.py + fixtures + test | AC-1, AC-2 | done (self-check PASS) | Lemon audit |
+| U2 backfill (wayback, usgs, tfftl, ferc) + check_history.py | AC-3, AC-4 | done (self-check PASS) | Lemon audit |
+| U3 site + Playwright test + screenshots | AC-5 | done (self-check PASS) | - |
+| U4 repo, gitleaks, content read, workflow | AC-6, AC-7 | done | - |
+| U5 private Page preview + Lemon line | AC-8 | done | - |
+| U6 box backup routine "Flowage tracker backup check" (daily 4:30 PM CT, `python3 /workspace/shared/projects/flowage-tracker-public/scripts/backup_check.py --local-push`) | AC-7 | needs a Grok Bot routine, not created by the builder | to be created |
+| U7 go-live on GitHub Pages (steps below) | - | prepared, NOT run | **Lemon PASS** |
+| U8 open leads for more history: ask TFFTL Water Level Committee for the table behind their 2016-2018 graphs; ask FERC for CEII access (annual Dam Safety Surveillance reports) | - | not started | OK to contact anyone |
+
+Archive: the earlier private repo `abudzinski9/flowage-tracker` (local copy in the project folder) is kept untouched and is not used by the workflows or the backup check.
+
+## U7 go-live on GitHub Pages (gated on "Lemon PASS"; do not run before that)
+
+GitHub Pages on a free GitHub account needs a PUBLIC repo. The Pages workflow `.github/workflows/pages.yml` only runs on manual dispatch, so making the repo public does not publish the site by itself.
+
+1. Confirm Lemon PASS is recorded for the flowage tracker code. If not, stop.
+2. Before the first publish, re-check the tree and history for anything personal:
+   ```
+   cd /workspace/shared/projects/flowage-tracker-public
+   git pull --ff-only
+   gitleaks detect --source . --no-banner
+   # the two scrubbed names are listed in NOTES-private.md (not in git)
+   for n in $(sed -n 's/^SCRUB-CHECK-NAMES: //p' NOTES-private.md); do
+     git grep -i -F "$n" $(git rev-list --all) && echo "HIT: fix before go-live"
+   done
+   ```
+3. Make the repo public:
+   ```
+   gh repo edit abudzinski9/flowage-tracker-public --visibility public --accept-visibility-change-consequences
+   ```
+4. Enable Pages with GitHub Actions as the source:
+   ```
+   gh api -X POST repos/abudzinski9/flowage-tracker-public/pages -f build_type=workflow
+   ```
+5. Drop the "noindex" line so search engines may list the site (optional, only if wanted):
+   remove `<meta name="robots" content="noindex">` from `site/index.html`, commit, push.
+6. Publish the site:
+   ```
+   gh workflow run pages.yml -R abudzinski9/flowage-tracker-public
+   gh run list -R abudzinski9/flowage-tracker-public --workflow pages.yml --limit 1
+   ```
+7. Expected URL: https://abudzinski9.github.io/flowage-tracker-public/
+   Check it in a phone-width window: current reading card, both charts, last-updated stamp.

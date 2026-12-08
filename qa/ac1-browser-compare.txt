@@ -1,0 +1,14 @@
+BROWSER (Playwright, expanded Turtle-Flambeau item):
+Turtle-Flambeau Flowage Data
+opens in a new window
+
+Elevation (feet): 1568.02
+Discharge (cfs): 321
+Full pool (feet): 1572
+Water Temp (degrees Fahrenheit): 33.2 F
+
+Information last updated: 12/07/26
+
+scrape.py --dry-run (plain HTTP):
+reading: 2026-12-07 elevation 1568.02 ft, outflow 321.0 cfs, full pool 1572.0 ft, water temp 33.2 F (Xcel published 2026-12-07T16:55:43.000Z)
+dry run: nothing written

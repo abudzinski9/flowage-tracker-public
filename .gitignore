@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+*.tmp
+scratch/
+data/raw_full/
+backup-check.log
+.env
+*.key
+*.pem
+venv/
+node_modules/
+NOTES-private.md

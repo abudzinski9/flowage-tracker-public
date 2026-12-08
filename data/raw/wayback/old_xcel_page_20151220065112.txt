@@ -1,0 +1,2 @@
+copy: https://web.archive.org/web/20151220065112/http://www.xcelenergy.com:80/Energy_Portfolio/Electricity/Hydro_Level_and_Discharge_Rates
+Turtle-Flambeau row as parsed: {"date": "2015-12-18", "elevation": 1571.53, "discharge": 869.0, "full_pool": 1572.0, "temp": 32.4}

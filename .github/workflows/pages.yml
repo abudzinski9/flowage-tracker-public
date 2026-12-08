@@ -1,0 +1,28 @@
+# Publishes the site/ folder only (site/.nojekyll is committed) to GitHub Pages. Manual only: it never runs on push or on a schedule.
+# It does nothing useful until (1) Lemon's audit passes, (2) the repo is public and
+# (3) Pages is enabled with "GitHub Actions" as the source. See TASKS.md unit U7.
+name: pages
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4

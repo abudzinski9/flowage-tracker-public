@@ -1,0 +1,35 @@
+name: scrape
+on:
+  # Twice a day (3:17 PM and 9:17 PM Central in winter). Xcel posts once a day; a second run
+  # catches a late post or a revision. GitHub's scheduler can skip runs, so the box has a
+  # backup check (scripts/backup_check.py) that dispatches this workflow if none succeeded.
+  schedule:
+    - cron: "17 21 * * *"
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: scrape
+  cancel-in-progress: false
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Scrape Xcel hydro page
+        run: python3 scrape.py
+      - name: Rebuild site data
+        run: python3 scripts/build_site_data.py
+      - name: Commit changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/readings.csv data/raw/xcel site/data
+          if git diff --cached --quiet; then
+            echo "no changes"
+          else
+            git commit -m "reading: $(date -u +%Y-%m-%dT%H:%MZ)"
+            git push
+          fi

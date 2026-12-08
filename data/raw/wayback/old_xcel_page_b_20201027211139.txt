@@ -1,0 +1,2 @@
+copy: https://web.archive.org/web/20201027211139/https://www.xcelenergy.com/energy_portfolio/electricity/hydro_level_and_discharge_rates?target=_blank
+Turtle-Flambeau row as parsed: {"date": "2020-10-22", "elevation": 1571.65, "discharge": 1022.0, "full_pool": 1571.55, "temp": 40.8}

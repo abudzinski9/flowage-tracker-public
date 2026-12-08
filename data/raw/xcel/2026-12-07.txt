@@ -1,0 +1,10 @@
+Turtle-Flambeau Flowage Data (external link)  
+ 
+  Elevation (feet): 1568.02 
+  Discharge (cfs): 321 
+  Full pool (feet): 1572 
+  Water Temp (degrees Fahrenheit): 33.2 F 
+ 
+ Information last updated: 12/07/26
+xcel_published_utc: 2026-12-07T16:55:43.000Z
+fetched_at: 2026-12-08T03:46:29Z

@@ -1,0 +1,8 @@
+# The only gitleaks hit is Xcel's public CMS content key. It is an item id that every visitor's
+# browser sends to Xcel (it is in the public page request), not a secret.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Xcel public CMS content key"
+regexes = ['''MCHDURTK7LIJAZLJCZSBVANJ5M54''']
