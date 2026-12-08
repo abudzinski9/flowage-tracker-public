@@ -12,22 +12,30 @@ concurrency:
   group: pages
   cancel-in-progress: false
 jobs:
+  # Upload and deploy are separate jobs: deploy-pages can miss an artifact uploaded moments earlier in the
+  # same job (actions/deploy-pages#451). The artifact name is unique per run and attempt so a re-run cannot
+  # leave two artifacts with one name (#338).
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact_id }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - id: upload
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+          name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
   deploy:
+    needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/configure-pages@v5
-      # One artifact per attempt, with a name unique to this run and attempt, so a re-run of a failed
-      # attempt cannot leave two artifacts called "github-pages" (deploy-pages then fails with
-      # "Multiple artifacts named github-pages"). deploy-pages is told the same name.
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: site
-          name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
       - id: deploy
         uses: actions/deploy-pages@v4
         with:
