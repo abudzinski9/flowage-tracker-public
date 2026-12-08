@@ -1,4 +1,4 @@
-# Flowage Tracker: units (eng-loop). Repo: abudzinski9/flowage-tracker-public (private until go-live, branch main).
+# Flowage Tracker: units (eng-loop). Repo: abudzinski9/flowage-tracker-public (PUBLIC since Dec 8, 2026, 11:27 AM CT; live at https://abudzinski9.github.io/flowage-tracker-public/; branch main).
 
 | Unit | AC | State | Waiting on |
 |---|---|---|---|
@@ -9,7 +9,7 @@
 | U5 private Page preview + Lemon line | AC-8 | done | - |
 | U6 box backup routine "Flowage tracker backup check" (daily 4:30 PM CT, `python3 /workspace/shared/projects/flowage-tracker-public/scripts/backup_check.py --local-push`) | AC-7 | needs a Grok Bot routine, not created by the builder | to be created |
 | U9 date range control on level and outflow charts: 1W / 1M / 1Y / All + Custom From/To, clamped to data, empty state, window line shows range (asked Dec 7, 10:19 PM CT) | AC-5 | done (tests/test_site.py, 0 failures at 390x844 and 1280x900) | Lemon audit (code changed after the first audit request) |
-| U7 go-live on GitHub Pages (steps below) | - | prepared, NOT run | **Lemon PASS** |
+| U7 go-live on GitHub Pages (steps below) | - | done Dec 8, 11:27 AM CT (Andrew OK; repo public, Pages on) | - |
 | U8 open leads for more history: ask TFFTL Water Level Committee for the table behind their 2016-2018 graphs; ask FERC for CEII access (annual Dam Safety Surveillance reports) | - | not started | OK to contact anyone |
 
 Archive: the earlier private repo `abudzinski9/flowage-tracker` (local copy in the project folder) is kept untouched and is not used by the workflows or the backup check.
@@ -50,3 +50,4 @@ GitHub Pages on a free GitHub account needs a PUBLIC repo. The Pages workflow `.
 ## 2026-12-08
 
 - Feedback section: card near the bottom of the page with one sentence, a "Send feedback by email" button (mailto: to the bots' inbox, subject "Flowage tracker feedback", body template plus "Latest reading on the page: <date>"), and a plain-text fallback address. Address is assembled in site/app.js, not written in index.html. Playwright checks in tests/test_site.py at 390x844 and 1280x900. Asked by Andrew Dec 8, 11:28 AM CT. Lemon review requested.
+- App + iPhone widget (asked by Andrew Dec 8, 11:39 AM CT): PWA install (site/manifest.webmanifest, site/icons/ 180/192/512, apple-touch-icon, apple web-app meta tags, site/sw.js network-first with shell-only cache); Scriptable widget site/widget/flowage-widget.js (reads live data/readings.csv, small + medium, offline cache via FileManager, stale label after 2 days); Node harness tests/widget_harness.js; "Get the app and widget" section with install steps and a Copy widget code button. Lemon review requested.

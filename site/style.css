@@ -58,3 +58,12 @@ a{color:var(--blue)}
 .fb-btn:focus-visible{outline:3px solid var(--red);outline-offset:2px}
 .fb-fallback{margin:10px 0 0;font-size:14px;color:var(--muted);overflow-wrap:anywhere}
 .fb-fallback span{color:var(--ink);-webkit-user-select:all;user-select:all}
+/* get the app and widget */
+.howto{border-top:1px solid var(--line);padding:8px 0}
+.howto:first-of-type{border-top:0;padding-top:0}
+.howto summary{cursor:pointer;color:var(--deep-blue);font-weight:bold;font-size:15px;min-height:32px;padding:4px 0}
+.steps{margin:6px 0 4px;padding-left:22px;font-size:14px}
+.steps li{margin:4px 0}
+.copy-row{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:8px 0 0}
+.copy-row .fb-btn{border:0;cursor:pointer}
+.copy-status{margin:6px 0 0;font-size:13px;color:var(--deep-blue);min-height:1.2em}

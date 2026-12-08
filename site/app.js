@@ -494,6 +494,43 @@
     renderUsgs();
   }
 
+  // ---- copy widget code ---------------------------------------------------
+  // iPhone Safari only allows copying straight after a tap, so the script is downloaded ahead of time
+  // and copied inside the click handler. If the download is not done yet, the click downloads it first.
+  var widgetCode = null;
+  function setupCopyWidget() {
+    var btn = el("copy-widget"), status = el("copy-status");
+    if (!btn) return;
+    var url = btn.getAttribute("data-script");
+    function getCode() {
+      return fetch(url, { cache: "no-cache" }).then(function (r) {
+        if (!r.ok) throw new Error("script " + r.status);
+        return r.text();
+      }).then(function (code) { widgetCode = code; return code; });
+    }
+    getCode().catch(function () { /* try again on click */ });
+    function copied() { status.textContent = "Copied. Now paste it into a new script in Scriptable."; }
+    function notCopied() { status.textContent = "Could not copy. Open the widget script link and copy the code from there."; }
+    btn.addEventListener("click", function () {
+      if (!navigator.clipboard || !navigator.clipboard.writeText) { notCopied(); return; }
+      if (widgetCode !== null) {
+        navigator.clipboard.writeText(widgetCode).then(copied, notCopied);
+      } else {
+        getCode().then(function (code) { return navigator.clipboard.writeText(code); }).then(copied, notCopied);
+      }
+    });
+  }
+
+  // ---- offline shell (service worker) -------------------------------------
+  function registerServiceWorker() {
+    if (!("serviceWorker" in navigator)) return;
+    window.addEventListener("load", function () {
+      navigator.serviceWorker.register("sw.js").catch(function () { /* offline shell is optional */ });
+    });
+  }
+
+  setupCopyWidget();
+  registerServiceWorker();
   setupFeedback(); // works even before (or without) the data; the date line is added after the load
   Promise.all([load("data/readings.csv"), load("data/history.csv")]).then(function (res) {
     state.live = res[0]; state.hist = res[1];

@@ -6,6 +6,14 @@
 <meta name="robots" content="noindex">
 <title>Turtle-Flambeau Flowage water level</title>
 <link rel="stylesheet" href="style.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<meta name="theme-color" content="#16355f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Flowage">
 </head>
 <body>
 <header class="top">
@@ -77,6 +85,32 @@
       <li>Dotted lines on the lake-level chart are limits and targets from public documents: full pool 1572 ft, refill target 1571.5 ft by April 20, and the 4 ft summer drawdown limit (1568 ft).</li>
       <li>Data files: <a href="data/readings.csv">daily readings</a> · <a href="data/history.csv">history</a>.</li>
     </ul>
+  </section>
+
+  <section class="card" id="get-app" aria-labelledby="get-app-h">
+    <h2 id="get-app-h">Get the app and widget</h2>
+    <details class="howto">
+      <summary>App: add this site to your iPhone home screen</summary>
+      <ol class="steps">
+        <li>Open this site in Safari.</li>
+        <li>Tap the Share button (the square with an arrow pointing up).</li>
+        <li>Tap "Add to Home Screen", then tap "Add".</li>
+      </ol>
+    </details>
+    <details class="howto">
+      <summary>Widget: show the water level on your home screen</summary>
+      <ol class="steps">
+        <li>Install the free app Scriptable from the App Store.</li>
+        <li>Open the <a id="widget-script-link" href="widget/flowage-widget.js">widget script</a> and copy all of the code, or tap "Copy widget code" below.</li>
+        <li>Open Scriptable, tap + to create a new script, paste the code, and name it "Flowage".</li>
+        <li>Long-press an empty spot on your home screen, tap +, search for Scriptable, and add the small or medium Scriptable widget.</li>
+        <li>Long-press the new widget, tap "Edit Widget", and pick the "Flowage" script.</li>
+      </ol>
+      <p class="copy-row">
+        <button type="button" class="fb-btn" id="copy-widget" data-script="widget/flowage-widget.js">Copy widget code</button>
+      </p>
+      <p class="copy-status" id="copy-status" role="status" aria-live="polite"></p>
+    </details>
   </section>
 
   <section class="card" id="feedback" aria-labelledby="feedback-h">

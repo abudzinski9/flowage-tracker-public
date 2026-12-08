@@ -4,6 +4,8 @@ Needs: pip install playwright && playwright install chromium
 """
 import csv
 import functools
+import json
+import struct
 import http.server
 import os
 import re
@@ -226,6 +228,95 @@ def main():
             }""")
             check(name + " feedback section has no horizontal overflow",
                   not over["bad"] and over["secScroll"][0] <= over["secScroll"][1] and over["page"][0] <= over["page"][1], str(over))
+            # ---- get the app and widget (PWA + Scriptable) ----
+            ga = page.locator("#get-app")
+            check(name + " get-app section exists and is visible", ga.count() == 1 and ga.is_visible())
+            check(name + " get-app heading", page.inner_text("#get-app h2").strip() == "Get the app and widget", page.inner_text("#get-app h2"))
+            sums = [x.inner_text().strip() for x in page.query_selector_all("#get-app summary")]
+            check(name + " get-app has two collapsed step blocks (app, widget)",
+                  len(sums) == 2 and page.locator("#get-app details[open]").count() == 0, str(sums))
+            for d in page.query_selector_all("#get-app summary"):
+                d.click()
+            steps = [li.inner_text().strip() for li in page.query_selector_all("#get-app li")]
+            check(name + " get-app steps open and are numbered lists", len(steps) == 8 and page.locator("#get-app ol.steps").count() == 2, "%d steps" % len(steps))
+            base = url  # http://127.0.0.1:port/site/
+            links = page.evaluate("[document.getElementById('widget-script-link').href]")
+            check(name + " widget script links point at widget/flowage-widget.js",
+                  all(l == base + "widget/flowage-widget.js" for l in links), str(links))
+            btn_script = page.get_attribute("#copy-widget", "data-script")
+            check(name + " copy button points at widget/flowage-widget.js",
+                  btn_script == "widget/flowage-widget.js" and page.locator("#copy-widget").is_visible(), str(btn_script))
+            try:
+                page.context.grant_permissions(["clipboard-read", "clipboard-write"], origin=base.rstrip("/").rsplit("/site", 1)[0])
+            except Exception as e:
+                print("note: clipboard permissions not granted: %s" % e)
+            page.click("#copy-widget")
+            page.wait_for_function("document.getElementById('copy-status').textContent.length > 0")
+            status = page.inner_text("#copy-status")
+            try:
+                clip = page.evaluate("navigator.clipboard.readText()")
+            except Exception as e:
+                clip = "(clipboard read failed: %s)" % e
+            script_text = open(os.path.join(ROOT, "site", "widget", "flowage-widget.js"), encoding="utf-8").read()
+            check(name + " copy button copies the widget script text", clip == script_text and status.startswith("Copied."),
+                  "status: %s | clipboard %d chars, script %d chars" % (status, len(clip), len(script_text)))
+            over = page.evaluate("""() => {
+              const vw = document.documentElement.clientWidth, bad = [];
+              document.querySelectorAll("#get-app, #get-app *").forEach(e => {
+                const r = e.getBoundingClientRect();
+                if (r.width && (r.right > vw + 0.5 || r.left < -0.5)) bad.push(e.id || e.className || e.tagName);
+              });
+              const g = document.getElementById("get-app");
+              return {bad: bad, secScroll: [g.scrollWidth, g.clientWidth], page: [document.documentElement.scrollWidth, window.innerWidth]};
+            }""")
+            check(name + " get-app section (open) has no horizontal overflow",
+                  not over["bad"] and over["secScroll"][0] <= over["secScroll"][1] and over["page"][0] <= over["page"][1], str(over))
+            ga.scroll_into_view_if_needed()
+            page.screenshot(path=os.path.join(ROOT, "media", "app-widget-local-%s.png" % name))
+            # ---- PWA: manifest, icons, apple tags ----
+            man_href = page.get_attribute('link[rel="manifest"]', "href")
+            resp = page.request.get(base + man_href)
+            check(name + " manifest loads (200)", resp.status == 200, "%s %s" % (man_href, resp.status))
+            try:
+                man = json.loads(resp.text())
+            except Exception as e:
+                man = {}
+                check(name + " manifest parses as JSON", False, str(e))
+            else:
+                check(name + " manifest parses as JSON", True)
+            man_url = base + man_href
+            from urllib.parse import urljoin
+            start = urljoin(man_url, man.get("start_url", ""))
+            scope = urljoin(man_url, man.get("scope", ""))
+            check(name + " manifest start_url and scope resolve to the site folder", start == base and scope == base, "%s | %s" % (start, scope))
+            check(name + " manifest display standalone, has name and short_name",
+                  man.get("display") == "standalone" and bool(man.get("name")) and bool(man.get("short_name")),
+                  "%s | %s | %s" % (man.get("display"), man.get("name"), man.get("short_name")))
+            icon_sizes = []
+            for ic in man.get("icons", []):
+                ir = page.request.get(urljoin(man_url, ic["src"]))
+                w = h = None
+                if ir.status == 200:
+                    b = ir.body()
+                    if b[:8] == b"\x89PNG\r\n\x1a\n":
+                        w, h = struct.unpack(">II", b[16:24])
+                icon_sizes.append((ic["sizes"], ir.status, "%sx%s" % (w, h)))
+            check(name + " manifest icons 180/192/512 return 200 and are PNGs of that size",
+                  sorted(x[0] for x in icon_sizes) == ["180x180", "192x192", "512x512"] and all(x[1] == 200 and x[0] == x[2] for x in icon_sizes),
+                  str(icon_sizes))
+            apple = page.get_attribute('link[rel="apple-touch-icon"]', "href")
+            ar = page.request.get(base + apple) if apple else None
+            check(name + " apple-touch-icon is set and returns 200", bool(apple) and ar.status == 200, "%s %s" % (apple, ar.status if ar else None))
+            metas = page.evaluate("""() => ({
+              capable: (document.querySelector('meta[name="apple-mobile-web-app-capable"]') || {}).content,
+              bar: (document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]') || {}).content,
+              title: (document.querySelector('meta[name="apple-mobile-web-app-title"]') || {}).content,
+              theme: (document.querySelector('meta[name="theme-color"]') || {}).content
+            })""")
+            check(name + " apple web-app meta tags (capable, status bar, title) and theme-color",
+                  metas["capable"] == "yes" and bool(metas["bar"]) and metas["title"] == "Flowage" and metas["theme"] == man.get("theme_color"), str(metas))
+            sw = page.request.get(base + "sw.js")
+            check(name + " service worker file is served", sw.status == 200, str(sw.status))
             fb.scroll_into_view_if_needed()
             page.screenshot(path=os.path.join(ROOT, "media", "feedback-%s.png" % name))
             page.evaluate("window.scrollTo(0,0)")
