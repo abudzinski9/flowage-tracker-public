@@ -3,7 +3,8 @@
 site/data/readings.csv  = data/readings.csv (unchanged)
 site/data/history.csv   = data/history.csv without the long source_detail column
 site/data/daily.csv     = data/readings.csv + data/xcel_transcribed.csv merged into ONE daily series.
-                          Columns: the readings.csv columns + provenance (scraped | transcribed).
+                          Columns: the readings.csv columns + provenance (scraped | transcribed), plus an optional note column
+                          (only written when a transcribed row has a note, e.g. "mean of two same-date screenshots"), not shown on the site.
                           Scraped wins when a date is in both. Low-confidence transcribed rows are rounded
                           (elevation to 0.1 ft, water temp to 1 F, round half up; discharge as read).
                           data/readings.csv itself is never changed (the scraper owns it).
@@ -51,8 +52,11 @@ def build_daily(readings_path, transcribed_path, out_path):
             row.update({"date": d, "elevation_ft": elev, "outflow_cfs": t["discharge_cfs"],
                         "water_temp_f": temp, "source": "xcel_hydro_page", "provenance": "transcribed"})
             merged[d] = row
+            if t.get("note"):
+                row["note"] = t["note"]
     with open(out_path, "w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=cols + ["provenance"], lineterminator="\n")
+        extra = ["note"] if any("note" in r for r in merged.values()) else []
+        w = csv.DictWriter(f, fieldnames=cols + ["provenance"] + extra, lineterminator="\n")
         w.writeheader()
         for d in sorted(merged):
             w.writerow(merged[d])

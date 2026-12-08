@@ -364,6 +364,10 @@ def main():
                   same_file and "provenance" not in open(os.path.join(ROOT, "data", "readings.csv")).readline())
             body = page.inner_text("body").lower()
             html = page.content().lower()
+            avg = by_date.get("2026-09-22", {})
+            check(name + " 2026-09-22 is the mean of two same-date screenshots (1568.07 ft, 307 cfs, 56.8 F) and daily.csv notes it",
+                  (avg.get("elevation_ft"), avg.get("outflow_cfs"), avg.get("water_temp_f"), avg.get("provenance"), avg.get("note"))
+                  == ("1568.07", "307", "56.8", "transcribed", "mean of two same-date screenshots"), str(avg))
             check(name + " provenance is not rendered on the page",
                   "provenance" not in body and "transcribed" not in body and "provenance" not in html and "data-series" not in html
                   and page.locator('[data-series], [data-confidence]').count() == 0)
