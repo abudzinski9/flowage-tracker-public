@@ -317,6 +317,72 @@ def main():
                   metas["capable"] == "yes" and bool(metas["bar"]) and metas["title"] == "Flowage" and metas["theme"] == man.get("theme_color"), str(metas))
             sw = page.request.get(base + "sw.js")
             check(name + " service worker file is served", sw.status == 200, str(sw.status))
+            # ---- transcribed Xcel series (separate series on the level chart) ----
+            tr_rows = list(csv.DictReader(open(os.path.join(ROOT, "site", "data", "xcel_transcribed.csv"), newline="")))
+            tr_dates = [r["info_last_updated"] for r in tr_rows]
+            check(name + " transcribed CSV columns are date, elevation, discharge, temp, confidence",
+                  list(tr_rows[0].keys()) == ["info_last_updated", "elevation_ft", "discharge_cfs", "water_temp_f", "read_confidence"], str(list(tr_rows[0].keys())))
+            check(name + " transcribed dates are ISO, sorted and unique",
+                  all(re.fullmatch(r"\d{4}-\d{2}-\d{2}", d) for d in tr_dates) and tr_dates == sorted(set(tr_dates)), str(tr_dates))
+            check(name + " transcribed confidence is high or low", all(r["read_confidence"] in ("high", "low") for r in tr_rows))
+            n_low = len([r for r in tr_rows if r["read_confidence"] == "low"])
+            page.click('.win[data-chart="elev"] button[data-range="all"]')
+            svg = page.locator("#chart-elev")
+            marks = page.locator('#chart-elev circle[data-series="xcel_transcribed"]')
+            check(name + " transcribed series is drawn on the level chart (all points)",
+                  svg.get_attribute("data-count-transcribed") == str(len(tr_rows)) and marks.count() == len(tr_rows),
+                  "attr %s markers %d csv %d" % (svg.get_attribute("data-count-transcribed"), marks.count(), len(tr_rows)))
+            check(name + " transcribed low-confidence markers are marked low",
+                  page.locator('#chart-elev circle[data-series="xcel_transcribed"][data-confidence="low"]').count() == n_low, str(n_low))
+            open_ok = page.eval_on_selector_all('#chart-elev circle[data-series="xcel_transcribed"]',
+                                                "els => els.length > 0 && els.every(e => e.getAttribute('fill') === '#fff')")
+            dash_ok = page.eval_on_selector_all('#chart-elev path[stroke-dasharray="5 4"]', "els => els.length === 1")
+            check(name + " transcribed markers are open circles and its line is dashed", open_ok and dash_ok)
+            legend = page.inner_text("#legend-elev")
+            note = page.inner_text("#transcribed-note")
+            check(name + " legend has the transcribed series", "Xcel hydro page readings, hand-copied (transcribed)" in legend, legend.replace("\n", " | "))
+            check(name + " note says transcribed manually and may contain transcription errors",
+                  "transcribed manually from screenshots" in note and "may contain transcription errors" in note, note)
+            # series separation: the main series counts still equal readings.csv + history.csv
+            n_old, n_live = exp["elevation_ft"]
+            got = (int(svg.get_attribute("data-count-0")), int(svg.get_attribute("data-count-1")))
+            check(name + " main elevation series (older, daily log) unchanged by the transcribed series", got == (n_old, n_live), "chart %s csv %s" % (got, (n_old, n_live)))
+            check(name + " flow chart has no transcribed series", page.locator('#chart-flow circle[data-series="xcel_transcribed"]').count() == 0
+                  and page.locator("#chart-flow").get_attribute("data-count-transcribed") == "0")
+            same_file = open(os.path.join(ROOT, "data", "readings.csv"), "rb").read() == open(os.path.join(ROOT, "site", "data", "readings.csv"), "rb").read()
+            live_dates = [r["date"] for r in csv.DictReader(open(os.path.join(ROOT, "data", "readings.csv"), newline=""))]
+            check(name + " readings.csv unchanged in site copy and has no transcribed column",
+                  same_file and "read_confidence" not in open(os.path.join(ROOT, "data", "readings.csv")).readline(), str(live_dates))
+            # date range control works with the transcribed series
+            for mode in ("1w", "1m", "1y", "all"):
+                page.click('.win[data-chart="elev"] button[data-range="%s"]' % mode)
+                shown = int(svg.get_attribute("data-count-transcribed"))
+                if mode == "all":
+                    want = len(tr_rows)
+                else:
+                    newest_iso = series_dates("elevation_ft")[-1]
+                    start = shift_back(datetime.strptime(newest_iso, "%Y-%m-%d"), mode).strftime("%Y-%m-%d")
+                    want = len([d for d in tr_dates if start <= d <= newest_iso])
+                check(name + " transcribed series follows the %s range" % mode.upper(), shown == want, "chart %d expected %d" % (shown, want))
+            page.click('.win[data-chart="elev"] button[data-range="custom"]')
+            page.fill("#range-elev-from", "2026-11-20")
+            page.fill("#range-elev-to", "2026-12-03")
+            shown = int(svg.get_attribute("data-count-transcribed"))
+            want = len([d for d in tr_dates if "2026-11-20" <= d <= "2026-12-03"])
+            check(name + " transcribed series follows a custom range 2026-11-20..2026-12-03", shown == want and want > 0, "chart %d expected %d" % (shown, want))
+            page.click('.win[data-chart="elev"] button[data-range="1m"]')
+            # tap a low-confidence transcribed marker: info line names the source and the low-res note
+            low = page.locator('#chart-elev circle[data-series="xcel_transcribed"][data-confidence="low"]').first
+            low.scroll_into_view_if_needed()
+            bb = low.bounding_box()
+            page.mouse.click(bb["x"] + bb["width"] / 2, bb["y"] + bb["height"] / 2)
+            info = page.inner_text("#info-elev")
+            check(name + " tap on a low-confidence transcribed marker shows source and low-res note",
+                  "hand-copied (transcribed)" in info and "low-res screenshot; decimals uncertain" in info, info)
+            page.locator("#elev-h").scroll_into_view_if_needed()
+            page.locator("section:has(#elev-h)").screenshot(path=os.path.join(ROOT, "media", "transcribed-%s.png" % name))
+            page.click('.win[data-chart="elev"] button[data-range="1y"]')
+
             fb.scroll_into_view_if_needed()
             page.screenshot(path=os.path.join(ROOT, "media", "feedback-%s.png" % name))
             page.evaluate("window.scrollTo(0,0)")
@@ -324,6 +390,25 @@ def main():
             page.close()
         browser.close()
     server.shutdown()
+    # ---- scrub: no sender name, no personal email in tracked files ----
+    import subprocess
+    tracked = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True).stdout.split()
+    bad_name, bad_mail = [], []
+    for f in tracked:
+        try:
+            txt = open(os.path.join(ROOT, f), encoding="utf-8").read()
+        except (UnicodeDecodeError, IsADirectoryError):
+            continue
+        if re.search("sc" + "ott", txt, re.I):
+            bad_name.append(f)
+        for m in re.findall(r"[\w.+-]+@[\w-]+\.[\w.]+", txt):
+            if not m.lower().startswith("abudzinski@mail.grokbot.com") and not m.lower().endswith("@usgs.gov") and "noreply.github.com" not in m.lower() and "users.noreply" not in m.lower():
+                bad_mail.append(f + ": " + m)
+    check("scrub: no sender name in tracked files", not bad_name, str(bad_name))
+    check("scrub: no personal email address in tracked files", not bad_mail, str(bad_mail))
+    ign = open(os.path.join(ROOT, ".gitignore")).read()
+    check("scrub: raw transcription folder is gitignored and untracked",
+          "data/raw_local/" in ign and not any(f.startswith("data/raw_local/") for f in tracked))
     print("\n%d failure(s)" % len(failures))
     return 1 if failures else 0
 

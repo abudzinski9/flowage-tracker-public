@@ -2,6 +2,10 @@
 (function () {
   "use strict";
   var RED = "#da2c3f", DEEP_RED = "#8f1d2c", BLUE = "#2f6db5", DEEP_BLUE = "#16355f";
+  var TRANSCRIBED = "#f08a95"; // lighter shade of the Xcel red, for the hand-copied (transcribed) series
+  var TRANSCRIBED_LABEL = "Xcel hydro page readings, hand-copied (transcribed)";
+  var TRANSCRIBED_NOTE = "Xcel's figures, transcribed manually from screenshots; may contain transcription errors.";
+  var LOW_NOTE = "low-res screenshot; decimals uncertain";
   var DAY = 86400000;
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   var YEAR_COLORS = ["#16355f", "#2f6db5", "#7fb0e6", "#8f1d2c", "#da2c3f", "#f08a95", "#5c1220", "#3a86c8", "#b3263a", "#26507f", "#c45a66", "#0f2744"];
@@ -12,6 +16,7 @@
     { y: 1568.0, label: "Summer drawdown limit 1568", color: "#6b7280" }
   ];
   var SOURCE_NAMES = {
+    xcel_transcribed: "Xcel hydro page readings, hand-copied (transcribed)",
     xcel_hydro_page: "Xcel Energy daily log",
     wayback_xcel_old_page: "Xcel old page (Wayback copy)",
     tfftl_newsletter: "TFFTL newsletter"
@@ -19,7 +24,7 @@
 
   // Range per chart: mode "all" | "1w" | "1m" | "1y" | "custom" (custom uses from/to, ISO dates).
   // range[key] stays null until the first render picks the default (1Y if it has data, else All).
-  var state = { live: [], hist: [], win: { usgs: "usgs_nwis_05357500" },
+  var state = { live: [], hist: [], transcribed: [], win: { usgs: "usgs_nwis_05357500" },
                 range: { elev: null, flow: null } };
 
   function sourceName(src) {
@@ -49,7 +54,28 @@
     }).then(parseCsv);
   }
 
+  // Optional file: a missing or broken file must not stop the other charts.
+  function loadOptional(url) {
+    return fetch(url, { cache: "no-cache" }).then(function (r) {
+      if (!r.ok) return [];
+      return r.text().then(parseCsv);
+    }).catch(function () { return []; });
+  }
+
   // ---- point sets -------------------------------------------------------
+  // Separate series: Xcel hydro page readings, hand-copied (transcribed). Never merged into live or history points.
+  function transcribedPoints(series) {
+    var key = { elevation_ft: "elevation_ft", outflow_cfs: "discharge_cfs" }[series];
+    var out = [];
+    (state.transcribed || []).forEach(function (r) {
+      var d = r.info_last_updated || "", v = r[key];
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || v === undefined || v === "" || isNaN(+v)) return;
+      out.push({ t: toT(d), v: +v, src: "xcel_transcribed", date: d, low: r.read_confidence === "low" });
+    });
+    out.sort(function (a, b) { return a.t - b.t; });
+    return out;
+  }
+
   function pointsFor(series) {
     // Live rows win over history rows for the same date.
     var liveKey = { elevation_ft: "elevation_ft", outflow_cfs: "outflow_cfs" }[series];
@@ -135,7 +161,8 @@
     var m = { l: 46, r: 10, t: 12, b: 26 }, iw = W - m.l - m.r, ih = H - m.t - m.b;
     var all = [];
     o.series.forEach(function (s) { all = all.concat(s.points); });
-    svg.setAttribute("data-count", String(all.length));
+    // data-count = the auto-scraped + older series only, so it keeps matching readings.csv + history.csv.
+    svg.setAttribute("data-count", String(all.filter(function (p) { return p.src !== "xcel_transcribed"; }).length));
     o.series.forEach(function (s, i) { svg.setAttribute("data-count-" + i, String(s.points.length)); });
     if (!all.length) {
       var t1 = svgEl("text", { x: W / 2, y: H / 2 - 8, "text-anchor": "middle", fill: "#5b6575", "font-size": 15, "font-weight": "bold" }, o.emptyText || "No readings in this window yet.");
@@ -216,12 +243,23 @@
           prev = q;
         });
         g.appendChild(svgEl("path", { d: d, fill: "none", stroke: s.color, "stroke-width": s.dots === false ? 1.2 : 1.8, "stroke-linejoin": "round" }));
+        if (s.dash) g.lastChild.setAttribute("stroke-dasharray", s.dash);
       }
       if (s.dots !== false) {
         pts.forEach(function (q) {
-          var shape = q.p.src === "xcel_hydro_page" ? "circle" : "rect";
-          var e = shape === "circle" ? svgEl("circle", { cx: q.px, cy: q.py, r: 4, fill: q.color, stroke: "#fff", "stroke-width": 1 })
-            : svgEl("rect", { x: q.px - 3.5, y: q.py - 3.5, width: 7, height: 7, rx: 1.5, fill: q.color, stroke: "#fff", "stroke-width": 1 });
+          var shape = q.p.src === "xcel_hydro_page" || q.p.src === "xcel_transcribed" ? "circle" : "rect";
+          var e;
+          if (q.p.src === "xcel_transcribed") {
+            // open marker (white fill, coloured ring); low-confidence rows are faded and dashed
+            e = svgEl("circle", { cx: q.px, cy: q.py, r: 5, fill: "#fff", stroke: q.color, "stroke-width": 2.2 });
+            e.setAttribute("data-series", "xcel_transcribed");
+            e.setAttribute("data-confidence", q.p.low ? "low" : "high");
+            // low confidence: faded and slightly smaller, but a solid ring (a dashed ring looks ragged at this size)
+            if (q.p.low) { e.setAttribute("opacity", "0.5"); e.setAttribute("r", "4"); }
+          } else {
+            e = shape === "circle" ? svgEl("circle", { cx: q.px, cy: q.py, r: 4, fill: q.color, stroke: "#fff", "stroke-width": 1 })
+              : svgEl("rect", { x: q.px - 3.5, y: q.py - 3.5, width: 7, height: 7, rx: 1.5, fill: q.color, stroke: "#fff", "stroke-width": 1 });
+          }
           e.setAttribute("class", "pt");
           g.appendChild(e);
         });
@@ -242,7 +280,8 @@
       }
       if (!best || Math.sqrt(bd) > 40) return;
       ring.setAttribute("cx", best.px); ring.setAttribute("cy", best.py); ring.setAttribute("visibility", "visible");
-      if (info) info.textContent = fmtDate(best.p.t) + ": " + o.valueText(best.p.v) + " (source: " + sourceName(best.p.src) + ")";
+      if (info) info.textContent = fmtDate(best.p.t) + ": " + o.valueText(best.p.v) + " (source: " + sourceName(best.p.src) + ")" +
+        (best.p.src === "xcel_transcribed" && best.p.low ? " (" + LOW_NOTE + ")" : "");
     }
     svg.onpointerdown = pick;
     svg.onpointermove = function (ev) { if (ev.pointerType === "mouse") pick(ev); };
@@ -259,6 +298,7 @@
     items.forEach(function (it) {
       var s = document.createElement("span");
       var i = document.createElement("i"); i.style.background = it.color; if (it.square) i.className = "sq";
+      if (it.open) { i.className = "open"; i.style.borderColor = it.color; }
       s.appendChild(i); s.appendChild(document.createTextNode(it.text)); box.appendChild(s);
     });
   }
@@ -352,18 +392,32 @@
     rangeControls(key, allPoints);
     var xcel = pts.filter(function (p) { return p.src === "xcel_hydro_page"; });
     var old = pts.filter(function (p) { return p.src !== "xcel_hydro_page"; });
+    // transcribed series: level chart only, filtered with the same range (bounds come from the main series)
+    var trAll = key === "elev" ? transcribedPoints(series) : [];
+    var tb = rangeBounds(r, span);
+    var tr = trAll.filter(function (p) { return inBounds(p.t, tb); });
     var svg = el(svgId);
+    var chartSeries = [
+        { label: "Older sources", color: BLUE, points: old, line: false },
+        { label: "Daily log", color: RED, points: xcel, line: true, maxGap: 3 }
+      ];
+    if (tr.length) chartSeries.push({ label: TRANSCRIBED_LABEL, color: TRANSCRIBED, points: tr, line: true, maxGap: 10, dash: "5 4" });
     drawChart(svg, {
       xmode: "time", info: "info-" + key, valueText: function (v) { return num(v) + " " + unit; },
       refs: key === "elev" ? REFS : [],
       emptyText: "No readings in this date range.",
-      series: [
-        { label: "Older sources", color: BLUE, points: old, line: false },
-        { label: "Daily log", color: RED, points: xcel, line: true, maxGap: 3 }
-      ].map(function (s) { return s; })
+      series: chartSeries
     });
+    svg.setAttribute("data-count-transcribed", String(tr.length));
     // line between consecutive points of the daily log only; older points are dots only (gaps are real)
-    legend("legend-" + key, [{ color: RED, text: "Xcel daily log (dots joined when days are consecutive)" }, { color: BLUE, square: true, text: "Older sources (single readings, not joined)" }]);
+    var legendItems = [{ color: RED, text: "Xcel daily log (dots joined when days are consecutive)" }, { color: BLUE, square: true, text: "Older sources (single readings, not joined)" }];
+    if (trAll.length) legendItems.push({ color: TRANSCRIBED, open: true, text: TRANSCRIBED_LABEL + " (open circles, dashed line; faded = " + LOW_NOTE + ")" });
+    legend("legend-" + key, legendItems);
+    var noteEl = el("transcribed-note");
+    if (noteEl && key === "elev") {
+      noteEl.textContent = trAll.length ? TRANSCRIBED_LABEL + ": " + TRANSCRIBED_NOTE + " Shown as its own series; not merged with the daily log." : "";
+      noteEl.hidden = !trAll.length;
+    }
     var chosen = rangeLabel(r, span);
     var live = pts.filter(function (p) { return p.src === "xcel_hydro_page"; }).length;
     var txt = "Source scope: " + label + ". Window: " + chosen + ".";
@@ -383,6 +437,7 @@
     } else {
       txt += " " + pts.length + (pts.length === 1 ? " reading shown (" : " readings shown (") + live + " from the daily log, " + (pts.length - live) + " from older sources).";
     }
+    if (tr.length) txt += " Plus " + tr.length + " point" + (tr.length === 1 ? "" : "s") + " from \"" + TRANSCRIBED_LABEL + "\", shown separately.";
     el("scope-" + key).textContent = txt;
   }
 
@@ -532,8 +587,8 @@
   setupCopyWidget();
   registerServiceWorker();
   setupFeedback(); // works even before (or without) the data; the date line is added after the load
-  Promise.all([load("data/readings.csv"), load("data/history.csv")]).then(function (res) {
-    state.live = res[0]; state.hist = res[1];
+  Promise.all([load("data/readings.csv"), load("data/history.csv"), loadOptional("data/xcel_transcribed.csv")]).then(function (res) {
+    state.live = res[0]; state.hist = res[1]; state.transcribed = res[2];
     renderAll();
     setupFeedback();
     var t; window.addEventListener("resize", function () { clearTimeout(t); t = setTimeout(renderAll, 150); });

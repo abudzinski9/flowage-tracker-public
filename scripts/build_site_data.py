@@ -2,6 +2,7 @@
 
 site/data/readings.csv  = data/readings.csv (unchanged)
 site/data/history.csv   = data/history.csv without the long source_detail column
+site/data/xcel_transcribed.csv = data/xcel_transcribed.csv (unchanged; separate series)
 site/data/meta.json     = counts (no timestamp, so unchanged data gives no commit)
 
 Usage: python scripts/build_site_data.py
@@ -20,6 +21,9 @@ SITE = os.path.join(ROOT, "site", "data")
 def main():
     os.makedirs(SITE, exist_ok=True)
     shutil.copyfile(os.path.join(DATA, "readings.csv"), os.path.join(SITE, "readings.csv"))
+    tr = os.path.join(DATA, "xcel_transcribed.csv")
+    if os.path.exists(tr):
+        shutil.copyfile(tr, os.path.join(SITE, "xcel_transcribed.csv"))
     rows = list(csv.DictReader(open(os.path.join(DATA, "history.csv"), newline="")))
     with open(os.path.join(SITE, "history.csv"), "w", newline="") as f:
         w = csv.writer(f)

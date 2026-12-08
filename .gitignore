@@ -10,3 +10,4 @@ backup-check.log
 venv/
 node_modules/
 NOTES-private.md
+data/raw_local/
