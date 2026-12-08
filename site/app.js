@@ -464,6 +464,28 @@
     el("now-src").textContent = "Source scope: Xcel Energy hydro page, Turtle-Flambeau Flowage, reading dated " + last.date + ". Xcel marks this data provisional.";
   }
 
+  // ---- feedback (mailto) -------------------------------------------------
+  // The address is put together here so it is not written as one string in the HTML.
+  function feedbackAddress() {
+    return ["abu", "dzin", "ski"].join("") + "@" + ["mail", "grokbot", "com"].join(".");
+  }
+  function latestLiveRow() {
+    if (!state.live.length) return null;
+    return state.live.slice().sort(function (a, b) { return a.date < b.date ? -1 : 1; })[state.live.length - 1];
+  }
+  function setupFeedback() {
+    var link = el("feedback-link");
+    if (!link) return;
+    var addr = feedbackAddress();
+    var body = "What I was looking at:\n\nWhat's wrong or what I'd like to see:\n\n";
+    var last = latestLiveRow();
+    if (last) body += "Latest reading on the page: " + fmtDate(toT(last.date)) + "\n";
+    link.setAttribute("href", "mailto:" + addr + "?subject=" + encodeURIComponent("Flowage tracker feedback") +
+      "&body=" + encodeURIComponent(body));
+    el("feedback-addr").textContent = addr;
+    el("feedback-fallback").hidden = false;
+  }
+
   function renderAll() {
     renderNow();
     renderTimeChart("elev", "elevation_ft", "lake level (feet above sea level) at the Turtle-Flambeau dam", "ft", "chart-elev");
@@ -472,12 +494,15 @@
     renderUsgs();
   }
 
+  setupFeedback(); // works even before (or without) the data; the date line is added after the load
   Promise.all([load("data/readings.csv"), load("data/history.csv")]).then(function (res) {
     state.live = res[0]; state.hist = res[1];
     renderAll();
+    setupFeedback();
     var t; window.addEventListener("resize", function () { clearTimeout(t); t = setTimeout(renderAll, 150); });
     document.body.setAttribute("data-ready", "1");
   }).catch(function (err) {
     el("stamp").textContent = "Could not load data: " + err.message;
+    setupFeedback();
   });
 })();

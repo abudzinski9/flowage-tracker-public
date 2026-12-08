@@ -52,3 +52,9 @@ a{color:var(--blue)}
 .custom-row{display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:8px;align-items:center}
 .custom-row label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--deep-blue);flex:1 1 150px;min-width:0}
 .custom-row input[type=date]{font:inherit;font-size:16px;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 8px;min-height:40px;flex:1;min-width:0;background:#fff}
+/* feedback */
+.fb-row{margin:4px 0 0}
+.fb-btn{display:inline-block;font:inherit;font-size:15px;background:var(--deep-blue);color:#fff;text-decoration:none;border-radius:999px;padding:10px 18px;min-height:44px;line-height:24px}
+.fb-btn:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.fb-fallback{margin:10px 0 0;font-size:14px;color:var(--muted);overflow-wrap:anywhere}
+.fb-fallback span{color:var(--ink);-webkit-user-select:all;user-select:all}

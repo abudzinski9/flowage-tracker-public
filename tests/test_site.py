@@ -9,6 +9,7 @@ import os
 import re
 import sys
 import threading
+from urllib.parse import parse_qs, unquote
 from datetime import datetime
 
 from playwright.sync_api import sync_playwright
@@ -192,6 +193,41 @@ def main():
             page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
             info = page.inner_text("#info-elev")
             check(name + " tap on a dot shows date, value and source", re.search(r"\d{4}: [\d.]+ ft \(source: ", info) is not None, info)
+            # ---- feedback section (mailto) ----
+            fb = page.locator("#feedback")
+            check(name + " feedback section exists and is visible", fb.count() == 1 and fb.is_visible())
+            check(name + " feedback heading is Feedback", page.inner_text("#feedback h2").strip() == "Feedback", page.inner_text("#feedback h2"))
+            btn = page.locator("#feedback-link")
+            check(name + " feedback button is visible", btn.is_visible() and btn.inner_text().strip() != "", btn.inner_text())
+            href = btn.get_attribute("href") or ""
+            check(name + " feedback button href is a mailto link", href.startswith("mailto:"), href)
+            to, _, query = href[len("mailto:"):].partition("?")
+            q = parse_qs(query, keep_blank_values=True)
+            want_body = ("What I was looking at:\n\nWhat's wrong or what I'd like to see:\n\n"
+                         "Latest reading on the page: %s %d, %d\n" % (d.strftime("%b"), d.day, d.year))
+            want_addr = "abudzinski@mail.grokbot.com"  # written out here so a wrong split in app.js cannot pass
+            check(name + " mailto address decodes to the bot inbox", unquote(to) == want_addr, unquote(to))
+            check(name + " mailto subject decodes to 'Flowage tracker feedback'", q.get("subject") == ["Flowage tracker feedback"], str(q.get("subject")))
+            check(name + " mailto body decodes to the template plus latest reading date", q.get("body") == [want_body], repr(q.get("body")))
+            fb_text = fb.inner_text()
+            check(name + " feedback fallback shows the address as plain text",
+                  page.locator("#feedback-fallback").is_visible() and want_addr in fb_text, fb_text.replace("\n", " | "))
+            raw_html = open(os.path.join(ROOT, "site", "index.html"), encoding="utf-8").read()
+            check(name + " index.html has no literal feedback address", want_addr not in raw_html.lower())
+            vw = vp["width"]
+            over = page.evaluate("""() => {
+              const vw = document.documentElement.clientWidth, bad = [];
+              document.querySelectorAll("#feedback, #feedback *").forEach(e => {
+                const r = e.getBoundingClientRect();
+                if (r.width && (r.right > vw + 0.5 || r.left < -0.5)) bad.push(e.id || e.className || e.tagName);
+              });
+              const f = document.getElementById("feedback");
+              return {bad: bad, secScroll: [f.scrollWidth, f.clientWidth], page: [document.documentElement.scrollWidth, window.innerWidth]};
+            }""")
+            check(name + " feedback section has no horizontal overflow",
+                  not over["bad"] and over["secScroll"][0] <= over["secScroll"][1] and over["page"][0] <= over["page"][1], str(over))
+            fb.scroll_into_view_if_needed()
+            page.screenshot(path=os.path.join(ROOT, "media", "feedback-%s.png" % name))
             page.evaluate("window.scrollTo(0,0)")
             page.screenshot(path=os.path.join(ROOT, "media", "site-%s.png" % name), full_page=True)
             page.close()

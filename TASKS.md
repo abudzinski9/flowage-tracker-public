@@ -46,3 +46,7 @@ GitHub Pages on a free GitHub account needs a PUBLIC repo. The Pages workflow `.
    ```
 7. Expected URL: https://abudzinski9.github.io/flowage-tracker-public/
    Check it in a phone-width window: current reading card, both charts, last-updated stamp.
+
+## 2026-12-08
+
+- Feedback section: card near the bottom of the page with one sentence, a "Send feedback by email" button (mailto: to the bots' inbox, subject "Flowage tracker feedback", body template plus "Latest reading on the page: <date>"), and a plain-text fallback address. Address is assembled in site/app.js, not written in index.html. Playwright checks in tests/test_site.py at 390x844 and 1280x900. Asked by Andrew Dec 8, 11:28 AM CT. Lemon review requested.
