@@ -339,7 +339,7 @@ def main():
             dash_ok = page.eval_on_selector_all('#chart-elev path[stroke-dasharray="5 4"]', "els => els.length === 1")
             check(name + " transcribed markers are open circles and its line is dashed", open_ok and dash_ok)
             legend = page.inner_text("#legend-elev")
-            note = page.inner_text("#transcribed-note")
+            note = page.inner_text("#transcribed-note-elev")
             check(name + " legend has the transcribed series", "Xcel hydro page readings, hand-copied (transcribed)" in legend, legend.replace("\n", " | "))
             check(name + " note says transcribed manually and may contain transcription errors",
                   "transcribed manually from screenshots" in note and "may contain transcription errors" in note, note)
@@ -347,8 +347,9 @@ def main():
             n_old, n_live = exp["elevation_ft"]
             got = (int(svg.get_attribute("data-count-0")), int(svg.get_attribute("data-count-1")))
             check(name + " main elevation series (older, daily log) unchanged by the transcribed series", got == (n_old, n_live), "chart %s csv %s" % (got, (n_old, n_live)))
-            check(name + " flow chart has no transcribed series", page.locator('#chart-flow circle[data-series="xcel_transcribed"]').count() == 0
-                  and page.locator("#chart-flow").get_attribute("data-count-transcribed") == "0")
+            check(name + " flow chart has the transcribed series too (discharge)",
+                  page.locator('#chart-flow circle[data-series="xcel_transcribed"]').count() == len(tr_rows)
+                  and page.locator("#chart-flow").get_attribute("data-count-transcribed") == str(len(tr_rows)))
             same_file = open(os.path.join(ROOT, "data", "readings.csv"), "rb").read() == open(os.path.join(ROOT, "site", "data", "readings.csv"), "rb").read()
             live_dates = [r["date"] for r in csv.DictReader(open(os.path.join(ROOT, "data", "readings.csv"), newline=""))]
             check(name + " readings.csv unchanged in site copy and has no transcribed column",

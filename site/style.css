@@ -50,6 +50,7 @@ a{color:var(--blue)}
 }
 /* date range controls */
 .range-row{display:flex;flex-wrap:wrap;gap:6px}
+.custom-row[hidden]{display:none}
 .custom-row{display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:8px;align-items:center}
 .custom-row label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--deep-blue);flex:1 1 150px;min-width:0}
 .custom-row input[type=date]{font:inherit;font-size:16px;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 8px;min-height:40px;flex:1;min-width:0;background:#fff}

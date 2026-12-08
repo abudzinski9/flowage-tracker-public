@@ -173,6 +173,12 @@
     var xs = all.map(function (p) { return o.xmode === "doy" ? p.x : p.t; });
     var xmin = Math.min.apply(null, xs), xmax = Math.max.apply(null, xs);
     if (o.xmode === "doy") { xmin = 0; xmax = 365; }
+    else if (o.xrange) {
+      // custom range: the axis is the chosen From/To, so the plot visibly follows the picked dates
+      if (o.xrange.from !== null) xmin = o.xrange.from;
+      if (o.xrange.to !== null) xmax = o.xrange.to;
+      if (xmax <= xmin) xmax = xmin + DAY;
+    }
     else if (xmax - xmin < 14 * DAY) { var mid = (xmax + xmin) / 2; xmin = mid - 7 * DAY; xmax = mid + 7 * DAY; }
     var ymin = Infinity, ymax = -Infinity;
     all.forEach(function (p) { if (p.v < ymin) ymin = p.v; if (p.v > ymax) ymax = p.v; });
@@ -316,11 +322,22 @@
   var RANGE_BUTTONS = [{ text: "1W", value: "1w", title: "Last week" }, { text: "1M", value: "1m", title: "Last month" },
                        { text: "1Y", value: "1y", title: "Last year" }, { text: "All", value: "all", title: "All history" }];
 
+  // Union of two spans (either may be null).
+  function unionSpan(a, b) {
+    if (!a) return b;
+    if (!b) return a;
+    return { min: Math.min(a.min, b.min), max: Math.max(a.max, b.max) };
+  }
+
+  // The quick buttons and the From/To inputs are built once per chart and then only updated.
+  // Rebuilding them on every render (box.innerHTML = "") replaced the date input while the iOS
+  // picker was open, so a date chosen in the picker was lost and the chart did not change.
   function rangeControls(key, allPoints) {
     var box = document.querySelector('.win[data-chart="' + key + '"]');
     var r = state.range[key];
     var span = dataSpan(allPoints);
-    box.innerHTML = "";
+    if (box.getAttribute("data-built") === "1") { updateRangeControls(key, box, r, span); return; }
+    box.setAttribute("data-built", "1");
     var row = document.createElement("div"); row.className = "range-row";
     row.setAttribute("role", "group"); row.setAttribute("aria-label", "Quick date range");
     RANGE_BUTTONS.forEach(function (op) {
@@ -335,6 +352,7 @@
     cb.setAttribute("data-range", "custom");
     cb.setAttribute("aria-pressed", String(r.mode === "custom"));
     cb.onclick = function () {
+      var r = state.range[key]; // current range, not the one from when the buttons were built
       var b = rangeBounds(r, span) || {};
       state.range[key] = { mode: "custom",
         from: r.from || isoOf(b.from !== null && b.from !== undefined ? b.from : (span ? span.min : Date.now())),
@@ -344,8 +362,10 @@
     row.appendChild(cb);
     box.appendChild(row);
 
-    if (r.mode === "custom") {
+    {
+      // Always built (hidden unless Custom is chosen) so switching to Custom never has to recreate the inputs.
       var cr = document.createElement("div"); cr.className = "custom-row";
+      cr.hidden = r.mode !== "custom";
       var minIso = span ? isoOf(span.min) : "", maxIso = span ? isoOf(span.max) : "";
       [["from", "From"], ["to", "To"]].forEach(function (pair) {
         var lab = document.createElement("label"); lab.textContent = pair[1];
@@ -354,21 +374,57 @@
         inp.value = r[pair[0]] || "";
         if (minIso) inp.min = minIso;
         if (maxIso) inp.max = maxIso;
-        inp.onchange = function () {
-          var cur = state.range[key];
-          var next = { mode: "custom", from: cur.from, to: cur.to };
-          next[pair[0]] = inp.value ? clampDate(inp.value, span) : "";
-          // keep From <= To
-          if (next.from && next.to && next.from > next.to) {
-            if (pair[0] === "from") next.to = next.from; else next.from = next.to;
-          }
-          state.range[key] = next;
-          renderAll();
-        };
+        // iOS Safari date pickers do not agree on which event carries the final value
+        // (change while a wheel moves, blur/focusout when the picker is dismissed), so listen to all of them.
+        ["input", "change", "blur", "focusout"].forEach(function (evName) {
+          inp.addEventListener(evName, function (ev) { applyCustomDate(key, pair[0], inp, ev.type); });
+        });
         lab.appendChild(inp); cr.appendChild(lab);
       });
       box.appendChild(cr);
     }
+    updateRangeControls(key, box, r, span);
+  }
+
+  function updateRangeControls(key, box, r, span) {
+    box.querySelectorAll("button[data-range]").forEach(function (b) {
+      b.setAttribute("aria-pressed", String(r.mode === b.getAttribute("data-range")));
+    });
+    var cr = box.querySelector(".custom-row");
+    if (cr) cr.hidden = r.mode !== "custom";
+    ["from", "to"].forEach(function (which) {
+      var inp = el("range-" + key + "-" + which);
+      if (!inp) return;
+      if (span) { inp.min = isoOf(span.min); inp.max = isoOf(span.max); }
+      // do not overwrite the field the user is editing
+      if (document.activeElement !== inp && r.mode === "custom") inp.value = r[which] || "";
+    });
+  }
+
+  // Reads a date input (always YYYY-MM-DD) and applies it to the chart's custom range.
+  function applyCustomDate(key, which, inp, evName) {
+    var v = inp.value;
+    if (v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) return; // incomplete typing: wait
+    var span = inp.min && inp.max ? { min: toT(inp.min), max: toT(inp.max) } : null;
+    var cur = state.range[key] || { mode: "custom" };
+    var next = { mode: "custom", from: cur.from || "", to: cur.to || "" };
+    next[which] = v ? clampDate(v, span) : "";
+    if (next.from && next.to && next.from > next.to) {
+      if (which === "from") next.to = next.from; else next.from = next.to;
+    }
+    var same = cur.mode === "custom" && cur.from === next.from && cur.to === next.to;
+    if (!same) {
+      state.range[key] = next;
+      renderAll();
+    }
+    // Show the applied (possibly clamped) dates in both inputs. Not while the user is still editing
+    // this field (input event), so typing is not interrupted; change/blur commit it.
+    ["from", "to"].forEach(function (w) {
+      var i = el("range-" + key + "-" + w);
+      if (!i) return;
+      if (document.activeElement === i && evName === "input") return;
+      i.value = next[w] || "";
+    });
   }
 
   function rangeLabel(r, span) {
@@ -387,13 +443,14 @@
     var allPoints = pointsFor(series);
     if (!state.range[key]) state.range[key] = defaultRange(allPoints);
     var r = state.range[key];
-    var span = dataSpan(allPoints);
+    // the range limits (input min/max, quick-range end) cover the transcribed points too
+    var trAll = transcribedPoints(series);
+    var span = unionSpan(dataSpan(allPoints), dataSpan(trAll));
     var pts = applyRange(allPoints, r);
     rangeControls(key, allPoints);
     var xcel = pts.filter(function (p) { return p.src === "xcel_hydro_page"; });
     var old = pts.filter(function (p) { return p.src !== "xcel_hydro_page"; });
-    // transcribed series: level chart only, filtered with the same range (bounds come from the main series)
-    var trAll = key === "elev" ? transcribedPoints(series) : [];
+    // transcribed series on both time charts (lake level and dam outflow), filtered with the same range
     var tb = rangeBounds(r, span);
     var tr = trAll.filter(function (p) { return inBounds(p.t, tb); });
     var svg = el(svgId);
@@ -406,15 +463,16 @@
       xmode: "time", info: "info-" + key, valueText: function (v) { return num(v) + " " + unit; },
       refs: key === "elev" ? REFS : [],
       emptyText: "No readings in this date range.",
-      series: chartSeries
+      series: chartSeries,
+      xrange: r.mode === "custom" ? rangeBounds(r, span) : null
     });
     svg.setAttribute("data-count-transcribed", String(tr.length));
     // line between consecutive points of the daily log only; older points are dots only (gaps are real)
     var legendItems = [{ color: RED, text: "Xcel daily log (dots joined when days are consecutive)" }, { color: BLUE, square: true, text: "Older sources (single readings, not joined)" }];
     if (trAll.length) legendItems.push({ color: TRANSCRIBED, open: true, text: TRANSCRIBED_LABEL + " (open circles, dashed line; faded = " + LOW_NOTE + ")" });
     legend("legend-" + key, legendItems);
-    var noteEl = el("transcribed-note");
-    if (noteEl && key === "elev") {
+    var noteEl = el("transcribed-note-" + key);
+    if (noteEl) {
       noteEl.textContent = trAll.length ? TRANSCRIBED_LABEL + ": " + TRANSCRIBED_NOTE + " Shown as its own series; not merged with the daily log." : "";
       noteEl.hidden = !trAll.length;
     }
@@ -433,7 +491,7 @@
         if (bits.length) near = " Nearest reading " + bits.join(", ") + ".";
         else near = " The data runs " + fmtDate(allPoints[0].t) + " to " + fmtDate(allPoints[allPoints.length - 1].t) + ".";
       }
-      txt += " 0 readings in this range." + near + " Try a wider range or All.";
+      txt += " 0 readings in this range." + (tr.length ? "" : near + " Try a wider range or All.");
     } else {
       txt += " " + pts.length + (pts.length === 1 ? " reading shown (" : " readings shown (") + live + " from the daily log, " + (pts.length - live) + " from older sources).";
     }
@@ -580,7 +638,15 @@
   function registerServiceWorker() {
     if (!("serviceWorker" in navigator)) return;
     window.addEventListener("load", function () {
-      navigator.serviceWorker.register("sw.js").catch(function () { /* offline shell is optional */ });
+      navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(function () { /* offline shell is optional */ });
+    });
+    // When a new service worker takes over a page that an older one controlled, reload once so the new
+    // app.js is used. Pages that had no controller yet (first visit) are not reloaded.
+    var hadController = !!navigator.serviceWorker.controller, reloaded = false;
+    navigator.serviceWorker.addEventListener("controllerchange", function () {
+      if (!hadController || reloaded) return;
+      reloaded = true;
+      window.location.reload();
     });
   }
 
