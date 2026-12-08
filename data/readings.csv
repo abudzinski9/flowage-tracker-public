@@ -1,2 +1,3 @@
 date,elevation_ft,outflow_cfs,full_pool_ft,water_temp_f,xcel_published_utc,source,fetched_at
 2026-12-07,1568.02,321,1572,33.2,2026-12-07T16:55:43.000Z,xcel_hydro_page,2026-12-08T03:46:29Z
+2026-12-08,1568.04,321,1572,32.8,2026-12-08T16:40:33.000Z,xcel_hydro_page,2026-12-08T17:25:52Z
