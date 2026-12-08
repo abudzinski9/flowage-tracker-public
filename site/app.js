@@ -446,12 +446,27 @@
     return txt;
   }
 
+  var INFO_PROMPT = "Tap a dot to see its date, value and source.";
+  var lastRangeSig = {};
+  // The "Tap a dot" readout under a chart is cleared when THAT chart's range changes
+  // (quick buttons, Custom and its From/To dates, year buttons). Redraws for other reasons
+  // (resize, another chart's controls) keep what the user tapped.
+  function resetReadoutIfRangeChanged(key, r) {
+    var sig = JSON.stringify(r);
+    if (lastRangeSig[key] !== undefined && lastRangeSig[key] !== sig) {
+      var info = el("info-" + key);
+      if (info) info.textContent = INFO_PROMPT;
+    }
+    lastRangeSig[key] = sig;
+  }
+
   function renderTimeChart(key, series, label, unit, svgId) {
     var allPoints = pointsFor(series);
     if (!state.range[key]) state.range[key] = defaultRange(allPoints);
     var r = state.range[key];
     var span = dataSpan(allPoints);
     var pts = applyRange(allPoints, r);
+    resetReadoutIfRangeChanged(key, r);
     state.yearPoints[key] = allPoints;
     rangeControls(key, allPoints);
     var xcel = pts.filter(function (p) { return p.src === "xcel_hydro_page"; });

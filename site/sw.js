@@ -1,7 +1,7 @@
 // Service worker for offline use. Network first for everything, so readings and pages are never
 // served stale while online. The cache is only a fallback when the network fails.
 // Only the shell is kept: pages, scripts, styles, icons and the manifest. Data files are not cached here.
-var SHELL_CACHE = "flowage-shell-v3";
+var SHELL_CACHE = "flowage-shell-v4";
 var SHELL = ["./", "index.html", "style.css", "app.js", "manifest.webmanifest",
              "icons/apple-touch-icon.png", "icons/icon-192.png", "icons/icon-512.png"];
 
