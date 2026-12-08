@@ -40,12 +40,13 @@ def x_ticks(page, key):
         "e=>e.map(x=>x.textContent).filter(t=>/^[A-Z][a-z]{2}( \\d+)?$/.test(t)).join('|')")
 
 
-def transcribed_visible(page, key):
-    return page.evaluate("""(k)=>{const svg=document.getElementById('chart-'+k);const r=svg.getBoundingClientRect();
-      const ms=[...svg.querySelectorAll('circle[data-series="xcel_transcribed"]')];
+def transcribed_visible(page, key, dates):
+    """Dots of the (merged) daily series whose date is one of the hand-copied dates."""
+    return page.evaluate("""(a)=>{const k=a.k,dates=a.dates;const svg=document.getElementById('chart-'+k);const r=svg.getBoundingClientRect();
+      const ms=[...svg.querySelectorAll('circle.pt[data-date]')].filter(c=>dates.indexOf(c.getAttribute('data-date'))!==-1);
       const inside=ms.filter(c=>{const b=c.getBoundingClientRect();return b.width>0&&b.left>=r.left-1&&b.right<=r.right+1&&b.top>=r.top-1&&b.bottom<=r.bottom+1});
       const xs=ms.map(c=>+c.getAttribute('cx'));
-      return {markers:ms.length,inside:inside.length,spread:xs.length?Math.round(Math.max(...xs)-Math.min(...xs)):0}}""", key)
+      return {markers:ms.length,inside:inside.length,spread:xs.length?Math.round(Math.max(...xs)-Math.min(...xs)):0}}""", {"k": key, "dates": dates})
 
 
 def main():
@@ -59,13 +60,14 @@ def main():
         url += "/"
     tr_rows = list(csv.DictReader(open(os.path.join(ROOT, "data", "xcel_transcribed.csv"), newline="")))
     n_tr = len(tr_rows)
+    tr_dates = [r["info_last_updated"] for r in tr_rows]
     os.makedirs(os.path.join(ROOT, "media"), exist_ok=True)
     tag = "live" if url.startswith("http") and "127.0.0.1" not in url else "local"
     with sync_playwright() as p:
         browser = p.webkit.launch()
         dev = p.devices["iPhone 15 Pro"]
 
-        # ---- transcribed series visible on the default view and on 1M, both time charts ----
+        # ---- hand-copied dates visible on the default view and on 1M, both time charts ----
         ctx = browser.new_context(**dev)
         page = ctx.new_page()
         errors = []
@@ -74,17 +76,18 @@ def main():
         page.wait_for_selector("body[data-ready]")
         check("webkit iphone: no page errors", not errors, str(errors))
         for key in ("elev", "flow"):
-            v = transcribed_visible(page, key)
-            check("webkit iphone: %s default view has all %d transcribed points inside the plot" % (key, n_tr),
+            v = transcribed_visible(page, key, tr_dates)
+            check("webkit iphone: %s default view has all %d hand-copied dates inside the plot" % (key, n_tr),
                   v["markers"] == n_tr and v["inside"] == n_tr, str(v))
             page.click('.win[data-chart="%s"] button[data-range="1m"]' % key)
-            v = transcribed_visible(page, key)
-            check("webkit iphone: %s 1M has all %d transcribed points inside the plot and spread out" % (key, n_tr),
+            v = transcribed_visible(page, key, tr_dates)
+            check("webkit iphone: %s 1M has all %d hand-copied dates inside the plot and spread out" % (key, n_tr),
                   v["markers"] == n_tr and v["inside"] == n_tr and v["spread"] > 150, str(v))
             legend = page.inner_text("#legend-" + key)
-            note = page.inner_text("#transcribed-note-" + key)
-            check("webkit iphone: %s legend and note name the transcribed series" % key,
-                  "Xcel hydro page readings, hand-copied (transcribed)" in legend and "may contain transcription errors" in note)
+            body = page.inner_text("body").lower()
+            check("webkit iphone: %s one Xcel legend entry, no separate hand-copied series or note" % key,
+                  legend.count("Xcel daily log") == 1 and "hand-copied" not in legend and "transcribed" not in body
+                  and page.locator('[data-series="xcel_transcribed"]').count() == 0, legend.replace("\n", " | "))
             page.click('.win[data-chart="%s"] button[data-range="1y"]' % key)
         ctx.close()
 
@@ -99,16 +102,16 @@ def main():
             for key in ("elev", "flow"):
                 page.click('.win[data-chart="%s"] button[data-range="custom"]' % key)
                 before_ticks = x_ticks(page, key)
-                before_tr = transcribed_visible(page, key)["markers"]
+                before_tr = transcribed_visible(page, key, tr_dates)["markers"]
                 set_picker(page, "#range-%s-from" % key, "2026-11-10", ev)
                 set_picker(page, "#range-%s-to" % key, "2026-11-30", ev)
                 after_ticks = x_ticks(page, key)
-                after_tr = transcribed_visible(page, key)["markers"]
+                after_tr = transcribed_visible(page, key, tr_dates)["markers"]
                 scope = page.inner_text("#scope-" + key)
                 want_tr = len([r for r in tr_rows if "2026-11-10" <= r["info_last_updated"] <= "2026-11-30"])
                 check("webkit iphone [%s only] %s: plotted x-axis changes to the custom range" % (ev, key),
                       after_ticks != before_ticks and "Nov 13" in after_ticks, "%s -> %s" % (before_ticks, after_ticks))
-                check("webkit iphone [%s only] %s: transcribed point count changes to the custom range (%d)" % (ev, key, want_tr),
+                check("webkit iphone [%s only] %s: hand-copied dates drawn changes to the custom range (%d)" % (ev, key, want_tr),
                       after_tr == want_tr and before_tr == n_tr, "before %d after %d" % (before_tr, after_tr))
                 check("webkit iphone [%s only] %s: window line shows the custom dates" % (ev, key),
                       "Nov 10, 2026 to Nov 30, 2026 (custom)" in scope, scope[:160])

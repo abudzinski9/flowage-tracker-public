@@ -1,0 +1,10 @@
+date,elevation_ft,outflow_cfs,full_pool_ft,water_temp_f,xcel_published_utc,source,fetched_at,provenance
+2026-11-12,1567.97,320,,42.8,,xcel_hydro_page,,transcribed
+2026-11-18,1567.9,319,,39,,xcel_hydro_page,,transcribed
+2026-11-24,1567.94,319,,38.5,,xcel_hydro_page,,transcribed
+2026-11-30,1567.9,319,,39,,xcel_hydro_page,,transcribed
+2026-12-02,1567.93,319,,33.8,,xcel_hydro_page,,transcribed
+2026-12-03,1567.93,319,,33.4,,xcel_hydro_page,,transcribed
+2026-12-04,1567.93,319,,33.4,,xcel_hydro_page,,transcribed
+2026-12-07,1568.02,321,1572,33.2,2026-12-07T16:55:43.000Z,xcel_hydro_page,2026-12-08T03:46:29Z,scraped
+2026-12-08,1568.04,321,1572,32.8,2026-12-08T16:40:33.000Z,xcel_hydro_page,2026-12-08T17:25:52Z,scraped

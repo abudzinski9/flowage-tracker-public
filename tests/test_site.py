@@ -27,7 +27,7 @@ def check(name, ok, detail=""):
 
 
 def expected_counts():
-    live = list(csv.DictReader(open(os.path.join(ROOT, "site", "data", "readings.csv"), newline="")))
+    live = list(csv.DictReader(open(os.path.join(ROOT, "site", "data", "daily.csv"), newline="")))
     hist = list(csv.DictReader(open(os.path.join(ROOT, "site", "data", "history.csv"), newline="")))
     out = {}
     for series, key in (("elevation_ft", "elevation_ft"), ("outflow_cfs", "outflow_cfs")):
@@ -48,7 +48,7 @@ from datetime import timedelta
 
 def series_dates(series):
     """Dates (ISO) the site plots for a series: live rows plus history rows on other dates."""
-    live = list(csv.DictReader(open(os.path.join(ROOT, "site", "data", "readings.csv"), newline="")))
+    live = list(csv.DictReader(open(os.path.join(ROOT, "site", "data", "daily.csv"), newline="")))
     hist = list(csv.DictReader(open(os.path.join(ROOT, "site", "data", "history.csv"), newline="")))
     live_dates = {r["date"] for r in live if r[series] != ""}
     dates = set(live_dates)
@@ -317,72 +317,47 @@ def main():
                   metas["capable"] == "yes" and bool(metas["bar"]) and metas["title"] == "Flowage" and metas["theme"] == man.get("theme_color"), str(metas))
             sw = page.request.get(base + "sw.js")
             check(name + " service worker file is served", sw.status == 200, str(sw.status))
-            # ---- transcribed Xcel series (separate series on the level chart) ----
-            tr_rows = list(csv.DictReader(open(os.path.join(ROOT, "site", "data", "xcel_transcribed.csv"), newline="")))
-            tr_dates = [r["info_last_updated"] for r in tr_rows]
-            check(name + " transcribed CSV columns are date, elevation, discharge, temp, confidence",
-                  list(tr_rows[0].keys()) == ["info_last_updated", "elevation_ft", "discharge_cfs", "water_temp_f", "read_confidence"], str(list(tr_rows[0].keys())))
-            check(name + " transcribed dates are ISO, sorted and unique",
-                  all(re.fullmatch(r"\d{4}-\d{2}-\d{2}", d) for d in tr_dates) and tr_dates == sorted(set(tr_dates)), str(tr_dates))
-            check(name + " transcribed confidence is high or low", all(r["read_confidence"] in ("high", "low") for r in tr_rows))
-            n_low = len([r for r in tr_rows if r["read_confidence"] == "low"])
-            page.click('.win[data-chart="elev"] button[data-range="all"]')
-            svg = page.locator("#chart-elev")
-            marks = page.locator('#chart-elev circle[data-series="xcel_transcribed"]')
-            check(name + " transcribed series is drawn on the level chart (all points)",
-                  svg.get_attribute("data-count-transcribed") == str(len(tr_rows)) and marks.count() == len(tr_rows),
-                  "attr %s markers %d csv %d" % (svg.get_attribute("data-count-transcribed"), marks.count(), len(tr_rows)))
-            check(name + " transcribed low-confidence markers are marked low",
-                  page.locator('#chart-elev circle[data-series="xcel_transcribed"][data-confidence="low"]').count() == n_low, str(n_low))
-            open_ok = page.eval_on_selector_all('#chart-elev circle[data-series="xcel_transcribed"]',
-                                                "els => els.length > 0 && els.every(e => e.getAttribute('fill') === '#fff')")
-            dash_ok = page.eval_on_selector_all('#chart-elev path[stroke-dasharray="5 4"]', "els => els.length === 1")
-            check(name + " transcribed markers are open circles and its line is dashed", open_ok and dash_ok)
-            legend = page.inner_text("#legend-elev")
-            note = page.inner_text("#transcribed-note-elev")
-            check(name + " legend has the transcribed series", "Xcel hydro page readings, hand-copied (transcribed)" in legend, legend.replace("\n", " | "))
-            check(name + " note says transcribed manually and may contain transcription errors",
-                  "transcribed manually from screenshots" in note and "may contain transcription errors" in note, note)
-            # series separation: the main series counts still equal readings.csv + history.csv
-            n_old, n_live = exp["elevation_ft"]
-            got = (int(svg.get_attribute("data-count-0")), int(svg.get_attribute("data-count-1")))
-            check(name + " main elevation series (older, daily log) unchanged by the transcribed series", got == (n_old, n_live), "chart %s csv %s" % (got, (n_old, n_live)))
-            check(name + " flow chart has the transcribed series too (discharge)",
-                  page.locator('#chart-flow circle[data-series="xcel_transcribed"]').count() == len(tr_rows)
-                  and page.locator("#chart-flow").get_attribute("data-count-transcribed") == str(len(tr_rows)))
+            # ---- merged daily series (scraped + hand-copied Xcel readings, one series) ----
+            daily = list(csv.DictReader(open(os.path.join(ROOT, "site", "data", "daily.csv"), newline="")))
+            scraped = {r["date"]: r for r in csv.DictReader(open(os.path.join(ROOT, "data", "readings.csv"), newline=""))}
+            tr = {r["info_last_updated"]: r for r in csv.DictReader(open(os.path.join(ROOT, "data", "xcel_transcribed.csv"), newline=""))}
+            by_date = {r["date"]: r for r in daily}
+            check(name + " daily.csv has a provenance column (scraped | transcribed)",
+                  "provenance" in daily[0] and set(r["provenance"] for r in daily) <= {"scraped", "transcribed"}, str(list(daily[0].keys())))
+            check(name + " daily.csv has one row per date and covers every scraped and hand-copied date",
+                  len(by_date) == len(daily) and set(by_date) == set(scraped) | set(tr), str(sorted(by_date)))
+            overlap = sorted(set(scraped) & set(tr))
+            check(name + " overlap dates exist and the scraped value wins",
+                  overlap == ["2026-12-07"] and all(by_date[d]["provenance"] == "scraped" and by_date[d]["elevation_ft"] == scraped[d]["elevation_ft"]
+                                                     and by_date[d]["outflow_cfs"] == scraped[d]["outflow_cfs"] and by_date[d]["water_temp_f"] == scraped[d]["water_temp_f"] for d in overlap),
+                  str([(d, by_date[d]["provenance"], by_date[d]["elevation_ft"]) for d in overlap]))
+            low = [d for d, r in tr.items() if r["read_confidence"] == "low" and d not in scraped]
+            got_low = [(d, by_date[d]["elevation_ft"], by_date[d]["water_temp_f"], by_date[d]["outflow_cfs"]) for d in sorted(low)]
+            check(name + " low-confidence rows are rounded half up (elevation 0.1 ft, temp 1 F, flow as read)",
+                  got_low == [("2026-11-18", "1567.9", "39", "319"), ("2026-11-30", "1567.9", "39", "319")], str(got_low))
+            high = [d for d, r in tr.items() if r["read_confidence"] == "high" and d not in scraped]
+            check(name + " high-confidence hand-copied rows keep their values",
+                  all(by_date[d]["elevation_ft"] == tr[d]["elevation_ft"] and by_date[d]["water_temp_f"] == tr[d]["water_temp_f"] for d in high), str(sorted(high)))
             same_file = open(os.path.join(ROOT, "data", "readings.csv"), "rb").read() == open(os.path.join(ROOT, "site", "data", "readings.csv"), "rb").read()
-            live_dates = [r["date"] for r in csv.DictReader(open(os.path.join(ROOT, "data", "readings.csv"), newline=""))]
-            check(name + " readings.csv unchanged in site copy and has no transcribed column",
-                  same_file and "read_confidence" not in open(os.path.join(ROOT, "data", "readings.csv")).readline(), str(live_dates))
-            # date range control works with the transcribed series
-            for mode in ("1w", "1m", "1y", "all"):
-                page.click('.win[data-chart="elev"] button[data-range="%s"]' % mode)
-                shown = int(svg.get_attribute("data-count-transcribed"))
-                if mode == "all":
-                    want = len(tr_rows)
-                else:
-                    newest_iso = series_dates("elevation_ft")[-1]
-                    start = shift_back(datetime.strptime(newest_iso, "%Y-%m-%d"), mode).strftime("%Y-%m-%d")
-                    want = len([d for d in tr_dates if start <= d <= newest_iso])
-                check(name + " transcribed series follows the %s range" % mode.upper(), shown == want, "chart %d expected %d" % (shown, want))
-            page.click('.win[data-chart="elev"] button[data-range="custom"]')
-            page.fill("#range-elev-from", "2026-11-20")
-            page.fill("#range-elev-to", "2026-12-03")
-            shown = int(svg.get_attribute("data-count-transcribed"))
-            want = len([d for d in tr_dates if "2026-11-20" <= d <= "2026-12-03"])
-            check(name + " transcribed series follows a custom range 2026-11-20..2026-12-03", shown == want and want > 0, "chart %d expected %d" % (shown, want))
-            page.click('.win[data-chart="elev"] button[data-range="1m"]')
-            # tap a low-confidence transcribed marker: info line names the source and the low-res note
-            low = page.locator('#chart-elev circle[data-series="xcel_transcribed"][data-confidence="low"]').first
-            low.scroll_into_view_if_needed()
-            bb = low.bounding_box()
-            page.mouse.click(bb["x"] + bb["width"] / 2, bb["y"] + bb["height"] / 2)
-            info = page.inner_text("#info-elev")
-            check(name + " tap on a low-confidence transcribed marker shows source and low-res note",
-                  "hand-copied (transcribed)" in info and "low-res screenshot; decimals uncertain" in info, info)
-            page.locator("#elev-h").scroll_into_view_if_needed()
-            page.locator("section:has(#elev-h)").screenshot(path=os.path.join(ROOT, "media", "transcribed-%s.png" % name))
-            page.click('.win[data-chart="elev"] button[data-range="1y"]')
+            check(name + " scraper-owned readings.csv and its site copy are unchanged (no provenance column)",
+                  same_file and "provenance" not in open(os.path.join(ROOT, "data", "readings.csv")).readline())
+            body = page.inner_text("body").lower()
+            html = page.content().lower()
+            check(name + " provenance is not rendered on the page",
+                  "provenance" not in body and "transcribed" not in body and "provenance" not in html and "data-series" not in html
+                  and page.locator('[data-series], [data-confidence]').count() == 0)
+            for key in ("elev", "flow"):
+                legend = page.inner_text("#legend-" + key)
+                check(name + " %s chart legend has one Xcel entry and no separate hand-copied entry" % key,
+                      legend.count("Xcel daily log") == 1 and "hand-copied" not in legend and "transcribed" not in legend, legend.replace("\n", " | "))
+                styles = page.eval_on_selector_all("#chart-%s circle.pt" % key,
+                    "els => [...new Set(els.map(e => e.getAttribute('fill') + '|' + (e.getAttribute('stroke-dasharray') || '') + '|' + (e.getAttribute('opacity') || '')))]")
+                check(name + " %s chart daily-log dots are all one style" % key, len(styles) <= 1, str(styles))
+            # range counts: chart data-count equals the merged daily series + history (expected_counts reads daily.csv)
+            page.click('.win[data-chart="elev"] button[data-range="all"]')
+            n_old, n_live = exp["elevation_ft"]
+            got = (int(page.locator("#chart-elev").get_attribute("data-count-0")), int(page.locator("#chart-elev").get_attribute("data-count-1")))
+            check(name + " elevation chart: older sources + one merged daily series match daily.csv + history", got == (n_old, n_live), "chart %s csv %s" % (got, (n_old, n_live)))
 
             fb.scroll_into_view_if_needed()
             page.screenshot(path=os.path.join(ROOT, "media", "feedback-%s.png" % name))
