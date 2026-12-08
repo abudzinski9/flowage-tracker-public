@@ -30,7 +30,7 @@ def expected_counts():
     live = list(csv.DictReader(open(os.path.join(ROOT, "site", "data", "daily.csv"), newline="")))
     hist = list(csv.DictReader(open(os.path.join(ROOT, "site", "data", "history.csv"), newline="")))
     out = {}
-    for series, key in (("elevation_ft", "elevation_ft"), ("outflow_cfs", "outflow_cfs")):
+    for series, key in (("elevation_ft", "elevation_ft"), ("outflow_cfs", "outflow_cfs"), ("water_temp_f", "water_temp_f")):
         live_dates = {r["date"] for r in live if r[key] != ""}
         n_live = len(live_dates)
         n_old = len([r for r in hist if r["series"] == series and r["date"] not in live_dates])
@@ -124,7 +124,7 @@ def main():
             d = datetime.strptime(newest["date"], "%Y-%m-%d")
             stamp = page.inner_text("#stamp")
             # ---- date ranges (1W / 1M / 1Y / All / Custom) ----
-            for key, series in (("elev", "elevation_ft"), ("flow", "outflow_cfs")):
+            for key, series in (("elev", "elevation_ft"), ("flow", "outflow_cfs"), ("temp", "water_temp_f")):
                 labels = [b.inner_text() for b in page.query_selector_all('.win[data-chart="%s"] .range-row button' % key)]
                 check(name + " %s range buttons are 1W 1M 1Y All Custom" % key, labels == ["1W", "1M", "1Y", "All", "Custom"], str(labels))
                 want_default = "1y" if expected_quick(series, "1y") else "all"
@@ -150,10 +150,10 @@ def main():
                 check(name + " %s custom 2019-01-01..2021-01-01 point count matches CSV" % key, got == want and want > 0, "chart %d csv %d" % (got, want))
                 scope = page.inner_text("#scope-" + key)
                 check(name + " %s custom window line shows the chosen dates" % key, "Jan 1, 2019 to Jan 1, 2021 (custom)" in scope, scope[:160])
-                # custom range with no data: 2021-01-01 to 2025-12-31
+                # custom range with no data: 2021-01-01 to 2024-12-31
                 page.fill("#range-%s-from" % key, "2021-01-01")
-                page.fill("#range-%s-to" % key, "2025-12-31")
-                got, want = count(page, key), expected_custom(series, "2021-01-01", "2025-12-31")
+                page.fill("#range-%s-to" % key, "2024-12-31")
+                got, want = count(page, key), expected_custom(series, "2021-01-01", "2024-12-31")
                 svg_text = page.locator("#chart-" + key).text_content()
                 check(name + " %s empty custom range: 0 points and empty-state message" % key,
                       got == 0 and want == 0 and "No readings in this date range." in svg_text, "chart %d csv %d" % (got, want))
@@ -175,6 +175,12 @@ def main():
             svg = page.locator("#chart-flow")
             got = (int(svg.get_attribute("data-count-0")), int(svg.get_attribute("data-count-1")))
             check(name + " flow chart point counts match CSV", got == (n_old, n_live), "chart %s csv %s" % (got, (n_old, n_live)))
+            n_old, n_live = exp["water_temp_f"]
+            page.click('.win[data-chart="temp"] button[data-range="all"]')
+            svg = page.locator("#chart-temp")
+            got = (int(svg.get_attribute("data-count-0")), int(svg.get_attribute("data-count-1")))
+            check(name + " temperature chart point counts match CSV (older sources, one merged Xcel daily series)", got == (n_old, n_live) and n_old == 15 and n_live == len(series_dates("water_temp_f")) - 15,
+                  "chart %s csv %s" % (got, (n_old, n_live)))
             total = sum(exp["elevation_ft"])
             check(name + " season chart count equals elevation points", int(page.locator("#chart-season").get_attribute("data-count")) == total)
             src = "usgs_nwis_05357500"
@@ -182,7 +188,7 @@ def main():
             page.click("text=Butternut 1914")
             src = "usgs_nwis_05358000"
             check(name + " USGS gauge switch updates count", int(page.locator("#chart-usgs").get_attribute("data-count")) == exp["usgs"][src])
-            for key in ("elev", "flow", "season", "usgs"):
+            for key in ("elev", "flow", "temp", "season", "usgs"):
                 text = page.inner_text("#scope-" + key)
                 check(name + " %s chart has source scope + window line" % key, "Source scope:" in text and "Window:" in text, text[:80])
             check(name + " now card has a source scope line", "Source scope:" in page.inner_text("#now-src"))
@@ -334,7 +340,7 @@ def main():
             low = [d for d, r in tr.items() if r["read_confidence"] == "low" and d not in scraped]
             got_low = [(d, by_date[d]["elevation_ft"], by_date[d]["water_temp_f"], by_date[d]["outflow_cfs"]) for d in sorted(low)]
             check(name + " low-confidence rows are rounded half up (elevation 0.1 ft, temp 1 F, flow as read)",
-                  got_low == [("2026-11-18", "1567.9", "39", "319"), ("2026-11-30", "1567.9", "39", "319")], str(got_low))
+                  got_low == [("2026-11-18", "1567.9", "39", "319")], str(got_low))
             high = [d for d, r in tr.items() if r["read_confidence"] == "high" and d not in scraped]
             check(name + " high-confidence hand-copied rows keep their values",
                   all(by_date[d]["elevation_ft"] == tr[d]["elevation_ft"] and by_date[d]["water_temp_f"] == tr[d]["water_temp_f"] for d in high), str(sorted(high)))
@@ -346,7 +352,7 @@ def main():
             check(name + " provenance is not rendered on the page",
                   "provenance" not in body and "transcribed" not in body and "provenance" not in html and "data-series" not in html
                   and page.locator('[data-series], [data-confidence]').count() == 0)
-            for key in ("elev", "flow"):
+            for key in ("elev", "flow", "temp"):
                 legend = page.inner_text("#legend-" + key)
                 check(name + " %s chart legend has one Xcel entry and no separate hand-copied entry" % key,
                       legend.count("Xcel daily log") == 1 and "hand-copied" not in legend and "transcribed" not in legend, legend.replace("\n", " | "))

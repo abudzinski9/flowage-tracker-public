@@ -20,7 +20,7 @@
   // Range per chart: mode "all" | "1w" | "1m" | "1y" | "custom" (custom uses from/to, ISO dates).
   // range[key] stays null until the first render picks the default (1Y if it has data, else All).
   var state = { live: [], hist: [], yearPoints: {}, win: { usgs: "usgs_nwis_05357500" },
-                range: { elev: null, flow: null } };
+                range: { elev: null, flow: null, temp: null } };
 
   function sourceName(src) {
     if (SOURCE_NAMES[src]) return SOURCE_NAMES[src];
@@ -59,7 +59,7 @@
 
   function pointsFor(series) {
     // Live rows win over history rows for the same date.
-    var liveKey = { elevation_ft: "elevation_ft", outflow_cfs: "outflow_cfs" }[series];
+    var liveKey = { elevation_ft: "elevation_ft", outflow_cfs: "outflow_cfs", water_temp_f: "water_temp_f" }[series];
     var out = [], liveDates = {};
     state.live.forEach(function (r) {
       if (r[liveKey] === "" || r[liveKey] === undefined) return;
@@ -597,6 +597,7 @@
     renderNow();
     renderTimeChart("elev", "elevation_ft", "lake level (feet above sea level) at the Turtle-Flambeau dam", "ft", "chart-elev");
     renderTimeChart("flow", "outflow_cfs", "dam outflow / discharge (cfs)", "cfs", "chart-flow");
+    renderTimeChart("temp", "water_temp_f", "water temperature (degrees Fahrenheit) at the Turtle-Flambeau dam", "\u00b0F", "chart-temp");
     renderSeason();
     renderUsgs();
   }

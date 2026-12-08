@@ -1,4 +1,4 @@
-"""WebKit + iPhone test for the year buttons on the lake-level and dam-outflow charts.
+"""WebKit + iPhone test for the year buttons on the lake-level, dam-outflow and water-temperature charts.
 Run: python3 tests/test_years_webkit.py [url]   (default: local server on site/)
 """
 import csv
@@ -53,14 +53,14 @@ def main():
         page.goto(url, wait_until="networkidle")
         page.wait_for_selector("body[data-ready]")
         check("years: no page errors", not errs, str(errs))
-        for key in ("elev", "flow"):
+        for key in ("elev", "flow", "temp"):
             labels = page.eval_on_selector_all('.win[data-chart="%s"] .year-row button' % key, "e=>e.map(x=>x.textContent)")
-            check("years: %s row is All years + 2015 2016 2017 2019 2020 2026" % key,
-                  labels == ["All years", "2015", "2016", "2017", "2019", "2020", "2026"], str(labels))
+            want_years = ["All years", "2015", "2016", "2017", "2019", "2020", "2025", "2026"]
+            check("years: %s row is %s" % (key, " ".join(want_years)), labels == want_years, str(labels))
             scroll = page.eval_on_selector('.win[data-chart="%s"] .year-row' % key,
                                            "e=>({sw:e.scrollWidth,cw:e.clientWidth,ox:getComputedStyle(e).overflowX})")
             check("years: %s row can scroll sideways" % key, scroll["ox"] in ("auto", "scroll"), str(scroll))
-            for y in ("2015", "2019", "2026"):
+            for y in ("2015", "2019", "2025", "2026"):
                 page.click('.win[data-chart="%s"] .year-row button[data-year="%s"]' % (key, y))
                 dates = dot_dates(page, key)
                 scope = page.inner_text("#scope-" + key)

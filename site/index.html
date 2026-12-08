@@ -18,7 +18,7 @@
 <body>
 <header class="top">
   <h1>Turtle-Flambeau Flowage</h1>
-  <p class="sub">Water level and dam outflow, tracked over time</p>
+  <p class="sub">Water level, dam outflow and water temperature, tracked over time</p>
   <p id="stamp" class="stamp">Loading…</p>
 </header>
 
@@ -59,6 +59,15 @@
     <p id="scope-flow" class="scope"></p>
   </section>
 
+  <section class="card" aria-labelledby="temp-h">
+    <h2 id="temp-h">Water temperature over time</h2>
+    <div class="win" data-chart="temp" role="group" aria-label="Time window"></div>
+    <div class="chart-wrap"><svg id="chart-temp" class="chart" role="img" aria-label="Water temperature over time"></svg></div>
+    <p id="info-temp" class="info">Tap a dot to see its date, value and source.</p>
+    <div id="legend-temp" class="legend"></div>
+    <p id="scope-temp" class="scope"></p>
+  </section>
+
   <section class="card" aria-labelledby="season-h">
     <h2 id="season-h">Same time of year, other years</h2>
     <p class="plain">Each colour is one year. Left to right is January to December, so you can see if this year is higher or lower than other years at the same time.</p>
@@ -80,7 +89,7 @@
   <section class="card" aria-labelledby="about-h">
     <h2 id="about-h">About this data</h2>
     <ul class="about">
-      <li>Xcel Energy posts the lake level and dam outflow on its website each day. This site saves that reading once a day. Xcel says the numbers are provisional and can be revised.</li>
+      <li>Xcel Energy posts the lake level, dam outflow and water temperature on its website each day. This site saves that reading once a day. Xcel says the numbers are provisional and can be revised.</li>
       <li>Older readings come from saved copies of Xcel's old page (2015 to 2020) and one number quoted in a 2026 association newsletter. Gaps are real gaps: nothing is filled in or estimated.</li>
       <li>Dotted lines on the lake-level chart are limits and targets from public documents: full pool 1572 ft, refill target 1571.5 ft by April 20, and the 4 ft summer drawdown limit (1568 ft).</li>
       <li>Data files: <a href="data/readings.csv">daily readings</a> · <a href="data/history.csv">history</a>.</li>
