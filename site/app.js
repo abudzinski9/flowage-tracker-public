@@ -19,7 +19,7 @@
 
   // Range per chart: mode "all" | "1w" | "1m" | "1y" | "custom" (custom uses from/to, ISO dates).
   // range[key] stays null until the first render picks the default (1Y if it has data, else All).
-  var state = { live: [], hist: [], win: { usgs: "usgs_nwis_05357500" },
+  var state = { live: [], hist: [], yearPoints: {}, win: { usgs: "usgs_nwis_05357500" },
                 range: { elev: null, flow: null } };
 
   function sourceName(src) {
@@ -325,6 +325,12 @@
     };
     row.appendChild(cb);
     box.appendChild(row);
+    // Year row: All + every year that has data in this chart. Built once with the other controls.
+    if (!box.querySelector(".year-row")) {
+      var yr = document.createElement("div"); yr.className = "year-row";
+      yr.setAttribute("role", "group"); yr.setAttribute("aria-label", "Show one year");
+      box.appendChild(yr);
+    }
 
     {
       // Always built (hidden unless Custom is chosen) so switching to Custom never has to recreate the inputs.
@@ -350,12 +356,49 @@
     updateRangeControls(key, box, r, span);
   }
 
+  // Years (as strings) that have at least one point, ascending.
+  function yearsWithData(points) {
+    var seen = {};
+    points.forEach(function (p) { seen[new Date(p.t).getUTCFullYear()] = true; });
+    return Object.keys(seen).sort();
+  }
+  function yearOfRange(r) {
+    // the year if the range is exactly Jan 1 - Dec 31 of one year, else null
+    if (!r || r.mode !== "custom" || !r.from || !r.to) return null;
+    var y = r.from.slice(0, 4);
+    return (r.from === y + "-01-01" && r.to === y + "-12-31") ? y : null;
+  }
+
   function updateRangeControls(key, box, r, span) {
     box.querySelectorAll("button[data-range]").forEach(function (b) {
       b.setAttribute("aria-pressed", String(r.mode === b.getAttribute("data-range")));
     });
     var cr = box.querySelector(".custom-row");
     if (cr) cr.hidden = r.mode !== "custom";
+    var yrow = box.querySelector(".year-row");
+    if (yrow && span) {
+      var years = yearsWithData(state.yearPoints[key] || []);
+      var sig = years.join(",");
+      if (yrow.getAttribute("data-years") !== sig) {
+        yrow.innerHTML = "";
+        yrow.setAttribute("data-years", sig);
+        ["all"].concat(years).forEach(function (y) {
+          var b = document.createElement("button"); b.type = "button";
+          b.textContent = y === "all" ? "All years" : y;
+          b.setAttribute("data-year", y);
+          b.onclick = function () {
+            if (y === "all") { state.range[key] = { mode: "all" }; }
+            else { state.range[key] = { mode: "custom", from: y + "-01-01", to: y + "-12-31" }; }
+            renderAll();
+          };
+          yrow.appendChild(b);
+        });
+      }
+      var active = r.mode === "all" ? "all" : yearOfRange(r);
+      yrow.querySelectorAll("button[data-year]").forEach(function (b) {
+        b.setAttribute("aria-pressed", String(b.getAttribute("data-year") === active));
+      });
+    }
     ["from", "to"].forEach(function (which) {
       var inp = el("range-" + key + "-" + which);
       if (!inp) return;
@@ -409,6 +452,7 @@
     var r = state.range[key];
     var span = dataSpan(allPoints);
     var pts = applyRange(allPoints, r);
+    state.yearPoints[key] = allPoints;
     rangeControls(key, allPoints);
     var xcel = pts.filter(function (p) { return p.src === "xcel_hydro_page"; });
     var old = pts.filter(function (p) { return p.src !== "xcel_hydro_page"; });

@@ -68,3 +68,7 @@ a{color:var(--blue)}
 .copy-row{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:8px 0 0}
 .copy-row .fb-btn{border:0;cursor:pointer}
 .copy-status{margin:6px 0 0;font-size:13px;color:var(--deep-blue);min-height:1.2em}
+/* year buttons: one horizontal row that scrolls sideways on a phone */
+.year-row{display:flex;gap:6px;margin:8px 0 0;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:4px;scrollbar-width:thin}
+.year-row button{font:inherit;font-size:13px;flex:0 0 auto;border:1px solid var(--line);background:#fff;color:var(--deep-blue);border-radius:999px;padding:6px 12px;min-height:36px;cursor:pointer}
+.year-row button[aria-pressed="true"]{background:var(--deep-blue);border-color:var(--deep-blue);color:#fff}

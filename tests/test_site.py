@@ -85,7 +85,7 @@ def expected_custom(series, a, b):
 
 def pressed(page, key):
     out = []
-    for btn in page.query_selector_all('.win[data-chart="%s"] button[aria-pressed="true"]' % key):
+    for btn in page.query_selector_all('.win[data-chart="%s"] .range-row button[aria-pressed="true"]' % key):
         out.append(btn.get_attribute("data-range"))
     return out
 
@@ -125,7 +125,7 @@ def main():
             stamp = page.inner_text("#stamp")
             # ---- date ranges (1W / 1M / 1Y / All / Custom) ----
             for key, series in (("elev", "elevation_ft"), ("flow", "outflow_cfs")):
-                labels = [b.inner_text() for b in page.query_selector_all('.win[data-chart="%s"] button' % key)]
+                labels = [b.inner_text() for b in page.query_selector_all('.win[data-chart="%s"] .range-row button' % key)]
                 check(name + " %s range buttons are 1W 1M 1Y All Custom" % key, labels == ["1W", "1M", "1Y", "All", "Custom"], str(labels))
                 want_default = "1y" if expected_quick(series, "1y") else "all"
                 check(name + " %s default range is 1Y if it has data, else All" % key, pressed(page, key) == [want_default], str(pressed(page, key)))

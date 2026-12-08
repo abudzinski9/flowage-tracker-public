@@ -48,6 +48,11 @@ python tests/test_site.py             # site test (needs: pip install playwright
 - A range with no readings shows "No readings in this date range." in the chart, and the window line gives the nearest reading before and after it. Nothing is filled in.
 - The same-time-of-year chart and the old USGS river-flow section have no range control.
 
+## Year buttons (added Dec 8, 2026)
+- Under the 1W / 1M / 1Y / All / Custom row on the lake-level and dam-outflow charts there is a row of year buttons: **All years** plus every year that has data in that chart (2015, 2016, 2017, 2019, 2020, 2026). The row scrolls sideways on a phone.
+- Tapping a year sets the chart's custom range to Jan 1 - Dec 31 of that year. Tapping All years shows all history. A year button is shown as selected only while the range is exactly that year (or All years while the range is All), so using 1W/1M/1Y/All or typing other custom dates clears it.
+- The old USGS river-flow section (1914-1961) has no year row; it keeps its gauge buttons.
+
 ## Schedule (same pattern as the Spotify logger)
 - `.github/workflows/scrape.yml`: runs `scrape.py` twice a day (cron 21:17 and 03:17 UTC) and on manual dispatch; commits changes to the CSV and site data. It uses no secrets.
 - Box backup: `scripts/backup_check.py` asks GitHub whether the workflow succeeded in the last 20 hours; if not it dispatches it, and with `--local-push` it scrapes on the box and pushes. Needs a Grok Bot routine, see below.
