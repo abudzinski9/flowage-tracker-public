@@ -14,6 +14,8 @@ import threading
 from urllib.parse import parse_qs, unquote
 from datetime import datetime
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
+import build_site_data  # noqa: E402
 from playwright.sync_api import sync_playwright
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -339,8 +341,21 @@ def main():
                   str([(d, by_date[d]["provenance"], by_date[d]["elevation_ft"]) for d in overlap]))
             low = [d for d, r in tr.items() if r["read_confidence"] == "low" and d not in scraped]
             got_low = [(d, by_date[d]["elevation_ft"], by_date[d]["water_temp_f"], by_date[d]["outflow_cfs"]) for d in sorted(low)]
-            check(name + " low-confidence rows are rounded half up (elevation 0.1 ft, temp 1 F, flow as read)",
-                  got_low == [("2026-11-18", "1567.9", "39", "319")], str(got_low))
+            check(name + " any low-confidence rows in the data are rounded half up (elevation 0.1 ft, temp 1 F, flow as read)",
+                  all(by_date[d]["elevation_ft"] == build_site_data.round_half_up(tr[d]["elevation_ft"], 1)
+                      and by_date[d]["water_temp_f"] == str(int(build_site_data.round_half_up(tr[d]["water_temp_f"], 0)))
+                      and by_date[d]["outflow_cfs"] == tr[d]["discharge_cfs"] for d in low), str(got_low))
+            import tempfile
+            with tempfile.TemporaryDirectory() as tmp:
+                rp, tp, op = (os.path.join(tmp, n) for n in ("r.csv", "t.csv", "o.csv"))
+                open(rp, "w").write("date,elevation_ft,outflow_cfs,full_pool_ft,water_temp_f,xcel_published_utc,source,fetched_at\n")
+                open(tp, "w").write("info_last_updated,elevation_ft,discharge_cfs,water_temp_f,read_confidence\n"
+                                    "2026-01-01,1567.95,300,38.5,low\n2026-01-02,1567.95,300,38.5,high\n")
+                build_site_data.build_daily(rp, tp, op)
+                o = {r["date"]: r for r in csv.DictReader(open(op, newline=""))}
+            check(name + " low-confidence rounding works on a fixture (1567.95 -> 1568.0, 38.5 -> 39; high rows untouched)",
+                  (o["2026-01-01"]["elevation_ft"], o["2026-01-01"]["water_temp_f"], o["2026-01-01"]["outflow_cfs"]) == ("1568.0", "39", "300")
+                  and (o["2026-01-02"]["elevation_ft"], o["2026-01-02"]["water_temp_f"]) == ("1567.95", "38.5"), str(o))
             high = [d for d, r in tr.items() if r["read_confidence"] == "high" and d not in scraped]
             check(name + " high-confidence hand-copied rows keep their values",
                   all(by_date[d]["elevation_ft"] == tr[d]["elevation_ft"] and by_date[d]["water_temp_f"] == tr[d]["water_temp_f"] for d in high), str(sorted(high)))
