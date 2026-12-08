@@ -8,6 +8,7 @@
 | U4 repo, gitleaks, content read, workflow | AC-6, AC-7 | done | - |
 | U5 private Page preview + Lemon line | AC-8 | done | - |
 | U6 box backup routine "Flowage tracker backup check" (daily 4:30 PM CT, `python3 /workspace/shared/projects/flowage-tracker-public/scripts/backup_check.py --local-push`) | AC-7 | needs a Grok Bot routine, not created by the builder | to be created |
+| U9 date range control on level and outflow charts: 1W / 1M / 1Y / All + Custom From/To, clamped to data, empty state, window line shows range (asked Dec 7, 10:19 PM CT) | AC-5 | done (tests/test_site.py, 0 failures at 390x844 and 1280x900) | Lemon audit (code changed after the first audit request) |
 | U7 go-live on GitHub Pages (steps below) | - | prepared, NOT run | **Lemon PASS** |
 | U8 open leads for more history: ask TFFTL Water Level Committee for the table behind their 2016-2018 graphs; ask FERC for CEII access (annual Dam Safety Surveillance reports) | - | not started | OK to contact anyone |
 

@@ -40,6 +40,57 @@ def expected_counts():
     return out, newest, len(live)
 
 
+from datetime import timedelta
+
+
+def series_dates(series):
+    """Dates (ISO) the site plots for a series: live rows plus history rows on other dates."""
+    live = list(csv.DictReader(open(os.path.join(ROOT, "site", "data", "readings.csv"), newline="")))
+    hist = list(csv.DictReader(open(os.path.join(ROOT, "site", "data", "history.csv"), newline="")))
+    live_dates = {r["date"] for r in live if r[series] != ""}
+    dates = set(live_dates)
+    for r in hist:
+        if r["series"] == series and r["date"] not in live_dates:
+            dates.add(r["date"])
+    return sorted(dates)
+
+
+def shift_back(d, mode):
+    if mode == "1w":
+        return d - timedelta(days=7)
+    months = 1 if mode == "1m" else 12
+    y, m = d.year, d.month - months
+    while m <= 0:
+        m += 12
+        y -= 1
+    import calendar
+    return d.replace(year=y, month=m, day=min(d.day, calendar.monthrange(y, m)[1]))
+
+
+def expected_quick(series, mode):
+    dates = series_dates(series)
+    if mode == "all" or not dates:
+        return len(dates)
+    newest = datetime.strptime(dates[-1], "%Y-%m-%d")
+    start = shift_back(newest, mode).strftime("%Y-%m-%d")
+    return len([x for x in dates if start <= x <= dates[-1]])
+
+
+def expected_custom(series, a, b):
+    return len([x for x in series_dates(series) if a <= x <= b])
+
+
+def pressed(page, key):
+    out = []
+    for btn in page.query_selector_all('.win[data-chart="%s"] button[aria-pressed="true"]' % key):
+        out.append(btn.get_attribute("data-range"))
+    return out
+
+
+def count(page, key):
+    return int(page.locator("#chart-" + key).get_attribute("data-count"))
+
+
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -69,6 +120,49 @@ def main():
             check(name + " current outflow equals newest CSV row", page.inner_text("#now-flow") == newest["outflow_cfs"])
             d = datetime.strptime(newest["date"], "%Y-%m-%d")
             stamp = page.inner_text("#stamp")
+            # ---- date ranges (1W / 1M / 1Y / All / Custom) ----
+            for key, series in (("elev", "elevation_ft"), ("flow", "outflow_cfs")):
+                labels = [b.inner_text() for b in page.query_selector_all('.win[data-chart="%s"] button' % key)]
+                check(name + " %s range buttons are 1W 1M 1Y All Custom" % key, labels == ["1W", "1M", "1Y", "All", "Custom"], str(labels))
+                want_default = "1y" if expected_quick(series, "1y") else "all"
+                check(name + " %s default range is 1Y if it has data, else All" % key, pressed(page, key) == [want_default], str(pressed(page, key)))
+                for mode in ("1w", "1m", "1y", "all"):
+                    page.click('.win[data-chart="%s"] button[data-range="%s"]' % (key, mode))
+                    got, want = count(page, key), expected_quick(series, mode)
+                    check(name + " %s %s point count matches CSV" % (key, mode.upper()), got == want, "chart %d csv %d" % (got, want))
+                    scope = page.inner_text("#scope-" + key)
+                    check(name + " %s %s window line names the range" % (key, mode.upper()), "Window:" in scope and (got > 0 or "0 readings in this range" in scope), scope[:140])
+                    check(name + " %s %s is the only pressed button" % (key, mode.upper()), pressed(page, key) == [mode], str(pressed(page, key)))
+                page.click('.win[data-chart="%s"] button[data-range="custom"]' % key)
+                check(name + " %s Custom shows From and To date inputs" % key,
+                      page.locator("#range-%s-from" % key).is_visible() and page.locator("#range-%s-to" % key).is_visible())
+                dates = series_dates(series)
+                check(name + " %s date inputs are limited to the data range" % key,
+                      page.get_attribute("#range-%s-from" % key, "min") == dates[0] and page.get_attribute("#range-%s-from" % key, "max") == dates[-1],
+                      "%s..%s" % (page.get_attribute("#range-%s-from" % key, "min"), page.get_attribute("#range-%s-from" % key, "max")))
+                # custom range with data: 2019-01-01 to 2021-01-01
+                page.fill("#range-%s-from" % key, "2019-01-01")
+                page.fill("#range-%s-to" % key, "2021-01-01")
+                got, want = count(page, key), expected_custom(series, "2019-01-01", "2021-01-01")
+                check(name + " %s custom 2019-01-01..2021-01-01 point count matches CSV" % key, got == want and want > 0, "chart %d csv %d" % (got, want))
+                scope = page.inner_text("#scope-" + key)
+                check(name + " %s custom window line shows the chosen dates" % key, "Jan 1, 2019 to Jan 1, 2021 (custom)" in scope, scope[:160])
+                # custom range with no data: 2021-01-01 to 2025-12-31
+                page.fill("#range-%s-from" % key, "2021-01-01")
+                page.fill("#range-%s-to" % key, "2025-12-31")
+                got, want = count(page, key), expected_custom(series, "2021-01-01", "2025-12-31")
+                svg_text = page.locator("#chart-" + key).text_content()
+                check(name + " %s empty custom range: 0 points and empty-state message" % key,
+                      got == 0 and want == 0 and "No readings in this date range." in svg_text, "chart %d csv %d" % (got, want))
+                scope = page.inner_text("#scope-" + key)
+                check(name + " %s empty custom range: window line says 0 readings" % key, "0 readings in this range" in scope and "(custom)" in scope, scope[:200])
+                page.locator("#" + key + "-h").scroll_into_view_if_needed()
+                page.screenshot(path=os.path.join(ROOT, "media", "range-empty-%s-%s.png" % (key, name)))
+                # clamp: a From date before the data starts is pulled to the first data date
+                page.fill("#range-%s-from" % key, "2000-01-01")
+                check(name + " %s From before data is clamped to first data date" % key, page.input_value("#range-%s-from" % key) == dates[0],
+                      page.input_value("#range-%s-from" % key))
+                page.click('.win[data-chart="%s"] button[data-range="all"]' % key)
             check(name + " stamp shows the reading date", ("%s %d, %d" % (d.strftime("%b"), d.day, d.year)) in stamp, stamp)
             n_old, n_live = exp["elevation_ft"]
             svg = page.locator("#chart-elev")
@@ -85,9 +179,6 @@ def main():
             page.click("text=Butternut 1914")
             src = "usgs_nwis_05358000"
             check(name + " USGS gauge switch updates count", int(page.locator("#chart-usgs").get_attribute("data-count")) == exp["usgs"][src])
-            page.click("#elev-h ~ .win >> text=Daily log only")
-            check(name + " daily-log-only window shows only log rows", int(page.locator("#chart-elev").get_attribute("data-count")) == n_live_rows)
-            page.click("#elev-h ~ .win >> text=All history")
             for key in ("elev", "flow", "season", "usgs"):
                 text = page.inner_text("#scope-" + key)
                 check(name + " %s chart has source scope + window line" % key, "Source scope:" in text and "Window:" in text, text[:80])
@@ -95,6 +186,8 @@ def main():
             scroll = page.evaluate("[document.documentElement.scrollWidth, window.innerWidth]")
             check(name + " no horizontal scroll", scroll[0] <= scroll[1], str(scroll))
             # tap a dot: info line changes
+            box = page.locator("#chart-elev circle.pt, #chart-elev rect.pt").first.bounding_box()
+            page.locator("#chart-elev circle.pt, #chart-elev rect.pt").first.scroll_into_view_if_needed()
             box = page.locator("#chart-elev circle.pt, #chart-elev rect.pt").first.bounding_box()
             page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
             info = page.inner_text("#info-elev")

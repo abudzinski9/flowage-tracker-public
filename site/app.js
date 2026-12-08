@@ -17,7 +17,10 @@
     tfftl_newsletter: "TFFTL newsletter"
   };
 
-  var state = { live: [], hist: [], win: { elev: "all", flow: "all", usgs: "usgs_nwis_05357500" } };
+  // Range per chart: mode "all" | "1w" | "1m" | "1y" | "custom" (custom uses from/to, ISO dates).
+  // range[key] stays null until the first render picks the default (1Y if it has data, else All).
+  var state = { live: [], hist: [], win: { usgs: "usgs_nwis_05357500" },
+                range: { elev: null, flow: null } };
 
   function sourceName(src) {
     if (SOURCE_NAMES[src]) return SOURCE_NAMES[src];
@@ -71,14 +74,44 @@
     out.sort(function (a, b) { return a.t - b.t; });
     return out;
   }
-  function applyWindow(points, mode) {
-    if (!points.length) return points;
-    if (mode === "live") return points.filter(function (p) { return p.src === "xcel_hydro_page"; });
-    if (mode === "year") {
-      var max = points[points.length - 1].t;
-      return points.filter(function (p) { return p.t >= max - 365 * DAY; });
+  // ---- date ranges ------------------------------------------------------
+  function isoOf(t) { return new Date(t).toISOString().slice(0, 10); }
+  function shiftBack(t, mode) {
+    var d = new Date(t), y = d.getUTCFullYear(), m = d.getUTCMonth(), day = d.getUTCDate();
+    if (mode === "1w") return t - 7 * DAY;
+    if (mode === "1m") return Date.UTC(y, m - 1, day);
+    if (mode === "1y") return Date.UTC(y - 1, m, day);
+    return t;
+  }
+  function dataSpan(points) {
+    if (!points.length) return null;
+    return { min: points[0].t, max: points[points.length - 1].t };
+  }
+  function clampDate(iso, span) {
+    var t = toT(iso);
+    if (span) { t = Math.max(span.min, Math.min(span.max, t)); }
+    return isoOf(t);
+  }
+  // Returns {from, to} in ms for the chosen range (null = open end), or null for All.
+  function rangeBounds(r, span) {
+    if (!r || r.mode === "all") return null;
+    if (r.mode === "custom") {
+      return { from: r.from ? toT(r.from) : null, to: r.to ? toT(r.to) + DAY - 1 : null };
     }
-    return points;
+    if (!span) return null;
+    return { from: shiftBack(span.max, r.mode), to: span.max };
+  }
+  function inBounds(t, b) {
+    if (!b) return true;
+    return (b.from === null || t >= b.from) && (b.to === null || t <= b.to);
+  }
+  function applyRange(points, r) {
+    var b = rangeBounds(r, dataSpan(points));
+    return b ? points.filter(function (p) { return inBounds(p.t, b); }) : points;
+  }
+  function defaultRange(points) {
+    var oneYear = { mode: "1y" };
+    return applyRange(points, oneYear).length ? oneYear : { mode: "all" };
   }
 
   // ---- generic SVG chart ------------------------------------------------
@@ -105,7 +138,9 @@
     svg.setAttribute("data-count", String(all.length));
     o.series.forEach(function (s, i) { svg.setAttribute("data-count-" + i, String(s.points.length)); });
     if (!all.length) {
-      svg.appendChild(svgEl("text", { x: W / 2, y: H / 2, "text-anchor": "middle", fill: "#5b6575", "font-size": 14 }, "No readings in this window yet."));
+      var t1 = svgEl("text", { x: W / 2, y: H / 2 - 8, "text-anchor": "middle", fill: "#5b6575", "font-size": 15, "font-weight": "bold" }, o.emptyText || "No readings in this window yet.");
+      svg.appendChild(t1);
+      if (o.emptyText) svg.appendChild(svgEl("text", { x: W / 2, y: H / 2 + 14, "text-anchor": "middle", fill: "#5b6575", "font-size": 12 }, "Try a wider range or All."));
       return;
     }
     var xs = all.map(function (p) { return o.xmode === "doy" ? p.x : p.t; });
@@ -238,14 +273,90 @@
   }
 
   // ---- sections ---------------------------------------------------------
+  var RANGE_BUTTONS = [{ text: "1W", value: "1w", title: "Last week" }, { text: "1M", value: "1m", title: "Last month" },
+                       { text: "1Y", value: "1y", title: "Last year" }, { text: "All", value: "all", title: "All history" }];
+
+  function rangeControls(key, allPoints) {
+    var box = document.querySelector('.win[data-chart="' + key + '"]');
+    var r = state.range[key];
+    var span = dataSpan(allPoints);
+    box.innerHTML = "";
+    var row = document.createElement("div"); row.className = "range-row";
+    row.setAttribute("role", "group"); row.setAttribute("aria-label", "Quick date range");
+    RANGE_BUTTONS.forEach(function (op) {
+      var b = document.createElement("button"); b.type = "button"; b.textContent = op.text;
+      b.title = op.title; b.setAttribute("aria-label", op.title);
+      b.setAttribute("data-range", op.value);
+      b.setAttribute("aria-pressed", String(r.mode === op.value));
+      b.onclick = function () { state.range[key] = { mode: op.value }; renderAll(); };
+      row.appendChild(b);
+    });
+    var cb = document.createElement("button"); cb.type = "button"; cb.textContent = "Custom";
+    cb.setAttribute("data-range", "custom");
+    cb.setAttribute("aria-pressed", String(r.mode === "custom"));
+    cb.onclick = function () {
+      var b = rangeBounds(r, span) || {};
+      state.range[key] = { mode: "custom",
+        from: r.from || isoOf(b.from !== null && b.from !== undefined ? b.from : (span ? span.min : Date.now())),
+        to: r.to || isoOf(b.to !== null && b.to !== undefined ? b.to : (span ? span.max : Date.now())) };
+      renderAll();
+    };
+    row.appendChild(cb);
+    box.appendChild(row);
+
+    if (r.mode === "custom") {
+      var cr = document.createElement("div"); cr.className = "custom-row";
+      var minIso = span ? isoOf(span.min) : "", maxIso = span ? isoOf(span.max) : "";
+      [["from", "From"], ["to", "To"]].forEach(function (pair) {
+        var lab = document.createElement("label"); lab.textContent = pair[1];
+        var inp = document.createElement("input"); inp.type = "date";
+        inp.id = "range-" + key + "-" + pair[0];
+        inp.value = r[pair[0]] || "";
+        if (minIso) inp.min = minIso;
+        if (maxIso) inp.max = maxIso;
+        inp.onchange = function () {
+          var cur = state.range[key];
+          var next = { mode: "custom", from: cur.from, to: cur.to };
+          next[pair[0]] = inp.value ? clampDate(inp.value, span) : "";
+          // keep From <= To
+          if (next.from && next.to && next.from > next.to) {
+            if (pair[0] === "from") next.to = next.from; else next.from = next.to;
+          }
+          state.range[key] = next;
+          renderAll();
+        };
+        lab.appendChild(inp); cr.appendChild(lab);
+      });
+      box.appendChild(cr);
+    }
+  }
+
+  function rangeLabel(r, span) {
+    var names = { "1w": "last week", "1m": "last month", "1y": "last year" };
+    var b = rangeBounds(r, span);
+    if (!b) return span ? fmtDate(span.min) + " to " + fmtDate(span.max) + " (all history)" : "no readings yet";
+    var from = b.from !== null ? b.from : (span ? span.min : null);
+    var to = b.to !== null ? b.to : (span ? span.max : null);
+    var txt = (from !== null ? fmtDate(from) : "?") + " to " + (to !== null ? fmtDate(to) : "?");
+    if (names[r.mode]) txt += " (" + names[r.mode] + ")";
+    if (r.mode === "custom") txt += " (custom)";
+    return txt;
+  }
+
   function renderTimeChart(key, series, label, unit, svgId) {
-    var pts = applyWindow(pointsFor(series), state.win[key]);
-    buttons(key, [{ text: "All history", value: "all" }, { text: "Last 12 months", value: "year" }, { text: "Daily log only", value: "live" }]);
+    var allPoints = pointsFor(series);
+    if (!state.range[key]) state.range[key] = defaultRange(allPoints);
+    var r = state.range[key];
+    var span = dataSpan(allPoints);
+    var pts = applyRange(allPoints, r);
+    rangeControls(key, allPoints);
     var xcel = pts.filter(function (p) { return p.src === "xcel_hydro_page"; });
     var old = pts.filter(function (p) { return p.src !== "xcel_hydro_page"; });
-    drawChart(el(svgId), {
+    var svg = el(svgId);
+    drawChart(svg, {
       xmode: "time", info: "info-" + key, valueText: function (v) { return num(v) + " " + unit; },
       refs: key === "elev" ? REFS : [],
+      emptyText: "No readings in this date range.",
       series: [
         { label: "Older sources", color: BLUE, points: old, line: false },
         { label: "Daily log", color: RED, points: xcel, line: true, maxGap: 3 }
@@ -253,7 +364,26 @@
     });
     // line between consecutive points of the daily log only; older points are dots only (gaps are real)
     legend("legend-" + key, [{ color: RED, text: "Xcel daily log (dots joined when days are consecutive)" }, { color: BLUE, square: true, text: "Older sources (single readings, not joined)" }]);
-    el("scope-" + key).textContent = scopeText(label, pts);
+    var chosen = rangeLabel(r, span);
+    var live = pts.filter(function (p) { return p.src === "xcel_hydro_page"; }).length;
+    var txt = "Source scope: " + label + ". Window: " + chosen + ".";
+    if (!pts.length) {
+      var near = "";
+      if (allPoints.length) {
+        var b = rangeBounds(r, span);
+        var before = b && b.from !== null ? allPoints.filter(function (p) { return p.t < b.from; }) : [];
+        var after = b && b.to !== null ? allPoints.filter(function (p) { return p.t > b.to; }) : [];
+        var bits = [];
+        if (before.length) bits.push("before it: " + fmtDate(before[before.length - 1].t));
+        if (after.length) bits.push("after it: " + fmtDate(after[0].t));
+        if (bits.length) near = " Nearest reading " + bits.join(", ") + ".";
+        else near = " The data runs " + fmtDate(allPoints[0].t) + " to " + fmtDate(allPoints[allPoints.length - 1].t) + ".";
+      }
+      txt += " 0 readings in this range." + near + " Try a wider range or All.";
+    } else {
+      txt += " " + pts.length + (pts.length === 1 ? " reading shown (" : " readings shown (") + live + " from the daily log, " + (pts.length - live) + " from older sources).";
+    }
+    el("scope-" + key).textContent = txt;
   }
 
   function renderSeason() {

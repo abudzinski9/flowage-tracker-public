@@ -37,6 +37,14 @@ python tests/test_site.py             # site test (needs: pip install playwright
 - `data/raw/`: raw downloads or excerpts for each source. `data/raw_full/` (not in git) holds full saved pages and PDFs.
 - `site/`: the static site (plain HTML/JS/CSS, no libraries). `media/`: test screenshots.
 
+## Date ranges on the level and outflow charts (added Dec 7, 2026, 10:19 PM CT)
+- Quick buttons **1W / 1M / 1Y / All** and a **Custom** button that opens native From / To date pickers (phone-friendly).
+- 1W, 1M and 1Y count back from the newest reading in that chart. The date inputs are limited to the data's first and last dates, and a typed date outside that is pulled back in. If From is after To, the other end moves to match.
+- Each chart opens on 1Y if the last year has readings, otherwise on All. Today that is 1Y.
+- The window line under each chart shows the chosen range, e.g. "Window: Jan 1, 2019 to Jan 1, 2021 (custom). 9 readings shown ...".
+- A range with no readings shows "No readings in this date range." in the chart, and the window line gives the nearest reading before and after it. Nothing is filled in.
+- The same-time-of-year chart and the old USGS river-flow section have no range control.
+
 ## Schedule (same pattern as the Spotify logger)
 - `.github/workflows/scrape.yml`: runs `scrape.py` twice a day (cron 21:17 and 03:17 UTC) and on manual dispatch; commits changes to the CSV and site data. It uses no secrets.
 - Box backup: `scripts/backup_check.py` asks GitHub whether the workflow succeeded in the last 20 hours; if not it dispatches it, and with `--local-push` it scrapes on the box and pushes. Needs a Grok Bot routine, see below.
