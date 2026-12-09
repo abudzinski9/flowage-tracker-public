@@ -177,12 +177,21 @@ def save_reading(reading, path=READINGS_CSV, raw_dir=RAW_DIR, now=None):
                "xcel_published_utc": reading["xcel_published_utc"],
                "source": SOURCE, "fetched_at": now}
     rows = read_rows(path)
-    same_date = [r for r in rows if r["date"] == new_row["date"]]
+    # Upsert by date: at most one row per date. If the file ever holds several rows for one
+    # date (it should not), keep the last one and drop the others.
+    deduped = {}
+    for r in rows:
+        deduped[r["date"]] = r
+    had_duplicates = len(deduped) != len(rows)
+    rows = list(deduped.values())
+    existing = deduped.get(new_row["date"])
     keys = ["elevation_ft", "outflow_cfs", "full_pool_ft", "water_temp_f"]
-    if same_date and all(same_date[0][k] == new_row[k] for k in keys):
-        return "unchanged"
-    if same_date:
-        # Same date, new numbers: Xcel revised it. Keep the newest.
+    if existing is not None and all(existing[k] == new_row[k] for k in keys):
+        if not had_duplicates:
+            return "unchanged"
+        result = "deduplicated"
+    elif existing is not None:
+        # Same date, new numbers: Xcel revised it. Keep the newest, in the same place.
         rows = [new_row if r["date"] == new_row["date"] else r for r in rows]
         result = "updated"
     else:

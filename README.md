@@ -63,9 +63,11 @@ python tests/test_site.py             # site test (needs: pip install playwright
 - The old USGS river-flow section (1914-1961) has no year row; it keeps its gauge buttons.
 
 ## Schedule (same pattern as the Spotify logger)
-- `.github/workflows/scrape.yml`: runs `scrape.py` twice a day (cron 21:17 and 03:17 UTC) and on manual dispatch; commits changes to the CSV and site data. It uses no secrets.
-- Box backup: `scripts/backup_check.py` asks GitHub whether the workflow succeeded in the last 20 hours; if not it dispatches it, and with `--local-push` it scrapes on the box and pushes. Needs a Grok Bot routine, see below.
-- **Routine needed (not created):** daily at 4:30 PM CT, "Flowage tracker backup check": run `python3 /workspace/shared/projects/flowage-tracker-public/scripts/backup_check.py --local-push`; stay quiet unless it prints FAIL.
+- **Primary (since Dec 8, 2026, 9 PM CT): box routine** at 3:17 PM and 9:17 PM CT running `python3 /workspace/shared/projects/flowage-tracker-public/scripts/box_scrape.py`. It always scrapes (no 20-hour skip), upserts by date into `data/readings.csv`, rebuilds `site/data/`, commits and pushes only the data files (`data/readings.csv`, `data/raw/xcel/`, `site/data/`) after `git pull --rebase`, and dispatches the pages workflow when data was pushed or the live site's `data/readings.csv` differs from the repo. If the push keeps failing it dispatches the GitHub scrape workflow instead. Log: `box-scrape.log` (gitignored).
+- **Backup: `.github/workflows/scrape.yml`** on GitHub, cron 17:47, 21:17 and 03:17 UTC (11:47 AM, 3:17 PM and 9:17 PM CT in winter) and manual dispatch. Same `scrape.py`, so the same upsert by date: one row per date, and no commit when nothing changed. If it pushes data it dispatches the pages workflow. It uses no secrets.
+- GitHub's scheduler had never started a run (0 schedule-event runs from the repo's creation on Dec 7, 2026, 10:20 PM CT through Dec 8). `scrape.yml` was recommitted on Dec 8 to re-register the schedule.
+- Older box backup: `scripts/backup_check.py --local-push` (skips when a scrape succeeded in the last 20 hours). Replaced as the daily job by `scripts/box_scrape.py`.
+- Test that both paths on the same date leave one row: `python3 tests/test_two_scrapers_one_row.py`.
 
 ## Rules
 Public data only in git. No keys, no personal, finance, betting or SpaceX data. Nothing hosted until the code audit passes.

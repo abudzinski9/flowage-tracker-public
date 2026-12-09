@@ -11,3 +11,4 @@ venv/
 node_modules/
 NOTES-private.md
 data/raw_local/
+box-scrape.log
