@@ -6,7 +6,7 @@
 
 Source page: https://corporate.my.xcelenergy.com/s/energy/sources/hydro.
 
-**Status (updated 2026-12-08):** first build done Dec 7, 2026, 10:20 PM CT and self-checked (qa/run-2026-12-07-self-check.md: PASS). This repo (`abudzinski9/flowage-tracker-public`) is PUBLIC, and the site is live on GitHub Pages at https://abudzinski9.github.io/flowage-tracker-public/ (go-live Dec 8, 2026, 11:27 AM CT, after Lemon's audit passed; steps in `TASKS.md`, unit U7). `abudzinski9/flowage-tracker` is the private archive of earlier work. See `CUT-2026-12-07.md` (acceptance checks), `TASKS.md` (units), `HISTORY-SOURCES.md` (what history was and was not found), `qa/` (check results).
+**Status (updated 2026-12-08):** first build done Dec 7, 2026, 10:20 PM CT and self-checked (qa/run-2026-12-07-self-check.md: PASS). This repo (`abudzinski9/flowage-tracker-public`) is PUBLIC, and the site is live on GitHub Pages at https://abudzinski9.github.io/flowage-tracker-public/ (go-live Dec 8, 2026, 11:27 AM CT, after Lemon's audit passed; steps in `TASKS.md`, unit U7). `abudzinski9/flowage-tracker` is the private archive of earlier work. Scraping (Dec 8, 2026, 9:05 PM CT): the box routine is now the primary scraper (`scripts/box_scrape.py`, 3:17 PM and 9:17 PM CT); the GitHub cron in `scrape.yml` is the backup (cron 17:47, 21:17, 03:17 UTC), recommitted in 1e68689 to re-register a schedule that had never fired. Both upsert by date, one row per date. See "Schedule" below. See `CUT-2026-12-07.md` (acceptance checks), `TASKS.md` (units), `HISTORY-SOURCES.md` (what history was and was not found), `qa/` (check results).
 
 ## How to run (Windows, VS Code, Python 3.9+; scraper and checks use only the standard library)
 ```
