@@ -27,12 +27,24 @@ Steps:
    If publishing keeps failing, dispatch the GitHub scrape workflow instead (box only;
    never with --file, which is a test run).
 
+Status file (added 2026-12-10, Andrew: show "No new data today" and the last checked time):
+Every run that got a reading from Xcel writes site/data/status.json in the same commit as the
+data (even when the reading itself is unchanged), so each run makes one small commit:
+  last_checked (UTC ISO), last_checked_ct (display string), checked_by (box | github),
+  xcel_latest_date, xcel_published_utc, stale (newest Xcel reading older than 30 h), stale_hours.
+The site reads the deployed site/data/status.json (same origin, network first). Pages is
+dispatched whenever something was pushed, so a status-only commit is deployed too.
+Stale check: after publishing and deploying, the run applies scripts/stale_check.py (PR #1,
+30 h) to the published data/readings.csv. Stale -> exit 2 (the status file was still written
+and deployed). A real failure (scrape, guard, push) -> exit 1.
+
 Usage: python3 scripts/box_scrape.py [--dry-run] [--no-deploy] [--label TEXT] [--no-fallback]
        [--file SAVED_XCEL_RESPONSE.json]   (tests: saved Xcel response instead of the network)
 Test hooks (environment): FLOWAGE_SCRAPE_WORKTREE (worktree path),
        FLOWAGE_TEST_BEFORE_PUSH (a shell command run in the worktree just before each push),
        FLOWAGE_SCRAPE_LOG (log file path).
-Exit code 0 = ok. 1 = something failed (the log line starts with FAIL).
+Exit code 0 = ok, fresh. 1 = something failed (the log line starts with FAIL).
+2 = ok, but Xcel's newest reading is stale (the log line starts with STALE).
 Prints one line per step and appends them to box-scrape.log (gitignored).
 In GitHub Actions it also writes changed=true/false to $GITHUB_OUTPUT.
 """
@@ -40,6 +52,7 @@ import csv
 import hashlib
 import io
 import json
+import re
 import os
 import shutil
 import subprocess
@@ -50,6 +63,8 @@ from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")))
 import scrape  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import stale_check  # noqa: E402
 
 REPO = "abudzinski9/flowage-tracker-public"
 SCRAPE_WORKFLOW = "scrape.yml"
@@ -57,7 +72,9 @@ PAGES_WORKFLOW = "pages.yml"
 LIVE_READINGS = "https://abudzinski9.github.io/flowage-tracker-public/data/readings.csv"
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 LOG = os.environ.get("FLOWAGE_SCRAPE_LOG") or os.path.join(ROOT, "box-scrape.log")
-DATA_PATHS = ["data/readings.csv", "data/raw/xcel", "site/data"]
+DATA_PATHS = ["data/readings.csv", "data/raw/xcel", "site/data"]  # site/data includes status.json
+STATUS_FILE = "site/data/status.json"
+EXIT_STALE = 2
 ATTEMPTS = 3
 WORKTREE_MARKER = ".flowage-scrape-worktree"
 
@@ -224,6 +241,7 @@ def publish(reading, label):
         if not ok:
             return "push failed", "build_site_data: " + msg
         check_no_remote_date_lost(wt, reading["date"])
+        write_status(wt, reading)
         git(["add", "--"] + DATA_PATHS, cwd=wt)
         if git(["diff", "--cached", "--quiet", "--"] + DATA_PATHS, cwd=wt).returncode == 0:
             return "no changes", "upsert result: %s" % result
@@ -243,6 +261,49 @@ def publish(reading, label):
         detail = "attempt %d: push rejected: %s" % (attempt, (p.stdout + p.stderr).strip()[-200:])
         time.sleep(5)
     return "push failed", detail
+
+# ---------------------------------------------------------------- status file
+
+def ct_display(dt):
+    """'Dec 10, 2026, 3:17 PM CT' (America/Chicago)."""
+    c = dt.astimezone(stale_check.CENTRAL)
+    hour = c.strftime("%I").lstrip("0") or "12"
+    return "%s %d, %d, %s:%s %s CT" % (c.strftime("%b"), c.day, c.year, hour,
+                                      c.strftime("%M"), c.strftime("%p"))
+
+
+def write_status(wt, reading, now=None):
+    """Write site/data/status.json in the worktree. Returns the status dict."""
+    now = now or datetime.now(timezone.utc)
+    readings = os.path.join(wt, "data", "readings.csv")
+    stale, msg = stale_check.check(readings, stale_check.DEFAULT_MAX_AGE_HOURS, now)
+    # The newest date in the published file (never older than what Xcel showed this run).
+    newest = stale_check.newest_reading(readings)
+    latest = max(reading["date"], newest["date"])
+    published = (newest.get("xcel_published_utc") or "") if newest["date"] == latest \
+        else reading.get("xcel_published_utc", "")
+    hours = None
+    m = re.search(r"([0-9]+\.[0-9]) h old", msg)
+    if m:
+        hours = float(m.group(1))
+    on_github = os.environ.get("GITHUB_ACTIONS") == "true"
+    status = {
+        "last_checked": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "last_checked_ct": ct_display(now),
+        "checked_by": "github" if on_github else "box",
+        "xcel_latest_date": latest,
+        "xcel_published_utc": published,
+        "stale": bool(stale),
+        "stale_hours": hours,
+    }
+    path = os.path.join(wt, STATUS_FILE)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(status, f, indent=1)
+        f.write("\n")
+    os.replace(tmp, path)
+    return status
 
 
 # ---------------------------------------------------------------- deploy
@@ -332,15 +393,39 @@ def main():
     set_output(status == "pushed")
     if "--no-deploy" in sys.argv or on_github:
         # On GitHub, scrape.yml's own next step dispatches pages when changed=true.
-        return 0
-    same, msg = live_matches_origin()
-    if status == "pushed" or same is False:
-        say("deploy: " + dispatch(PAGES_WORKFLOW))
-    elif same is None:
-        say("deploy: skipped, " + msg)
+        pass
     else:
-        say("deploy: not needed, live site data matches the repo")
-    return 0
+        same, msg = live_matches_origin()
+        if status == "pushed" or same is False:
+            say("deploy: " + dispatch(PAGES_WORKFLOW))
+        elif same is None:
+            say("deploy: skipped, " + msg)
+        else:
+            say("deploy: not needed, live site data matches the repo")
+    # Stale check last: the status file is already published (and Pages dispatched) by now.
+    return stale_exit()
+
+
+def stale_exit():
+    """Apply the stale check (scripts/stale_check.py) to origin/main's data/readings.csv.
+    Returns 0 when fresh, EXIT_STALE (2) when stale or unreadable."""
+    ok, _ = fetch_origin_main()
+    try:
+        p = subprocess.run(["git", "show", "origin/main:data/readings.csv"], cwd=ROOT, capture_output=True)
+        if p.returncode != 0:
+            raise RuntimeError("cannot read origin/main:data/readings.csv")
+        import tempfile
+        with tempfile.NamedTemporaryFile("wb", suffix=".csv", delete=False) as f:
+            f.write(p.stdout)
+        try:
+            stale, msg = stale_check.check(f.name)
+        finally:
+            os.unlink(f.name)
+    except Exception as err:
+        say("STALE: cannot check readings: %s" % err)
+        return EXIT_STALE
+    say(msg)
+    return EXIT_STALE if stale else 0
 
 
 if __name__ == "__main__":

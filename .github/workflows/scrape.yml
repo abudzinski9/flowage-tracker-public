@@ -36,13 +36,19 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           python3 scripts/box_scrape.py --label "reading"
-      - name: Redeploy the site when data changed
-        if: steps.commit.outputs.changed == 'true'
+      # always(): also when the publish step exited 2 (stale), so the new status.json is deployed.
+      - name: Redeploy the site when data or the status file changed
+        if: always() && steps.commit.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run pages.yml -R "$GITHUB_REPOSITORY" --ref main
       # Stale-data check (added 2026-12-10): fails this run (red X in Actions) when Xcel's newest
       # reading is more than 30 h old. Runs even if the scrape step failed. It never commits.
       - name: Stale-data check (fail when the newest Xcel reading is over 30 h old)
+        # Reads origin/main after the publish step, not the checkout (which is the commit that
+        # started the run and can be older than what was just pushed).
         if: always()
-        run: python3 scripts/stale_check.py --max-age-hours 30
+        run: |
+          git fetch -q origin main
+          git show origin/main:data/readings.csv > "$RUNNER_TEMP/readings.csv"
+          python3 scripts/stale_check.py --max-age-hours 30 --readings "$RUNNER_TEMP/readings.csv"
