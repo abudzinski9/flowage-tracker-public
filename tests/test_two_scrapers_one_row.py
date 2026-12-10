@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 FIX = os.path.join(ROOT, "qa", "fixtures")
@@ -202,8 +203,10 @@ add_remote_row(other, "2026-12-10")
 g(other, "push", "-q", "origin", "main")
 rc, out = run_box(box, fixture_for("2026-12-11"))
 remote = readings_of(bare)
+# Since 2026-12-10 exit 2 = published ok but Xcel's newest reading is stale (> 30 h).
+OK_EXITS = (0, 2)
 check("(a) remote-only 2026-12-10 survives a box scrape adding 2026-12-11",
-      rc == 0 and "2026-12-10" in dates(remote) and "2026-12-11" in dates(remote),
+      rc in OK_EXITS and "2026-12-10" in dates(remote) and "2026-12-11" in dates(remote),
       "exit=%d remote dates=%s; %s" % (rc, dates(remote), out[-160:]))
 ahead = g(bare, "rev-list", "--count", "main~1..main")
 files = g(bare, "diff", "--name-only", "main~1", "main").splitlines()
@@ -224,7 +227,7 @@ rc, out = run_box(box, fixture_for("2026-12-11"))
 remote_commits = g(bare, "log", "--format=%H", "main").split()
 files = g(bare, "diff", "--name-only", "main~1", "main").splitlines()
 check("(b) stray local commit in the main working copy is not pushed",
-      rc == 0 and stray not in remote_commits and "site/app.js" not in files
+      rc in OK_EXITS and stray not in remote_commits and "site/app.js" not in files
       and g(box, "rev-parse", "HEAD") == stray,
       "exit=%d remote files=%s" % (rc, files))
 check("(b) remote-only 2026-12-10 still there with the stray commit present",
@@ -303,11 +306,14 @@ check("(d) no duplicate dates in remote readings.csv", len(remote) == len(set(re
 dd = dates(daily)
 check("(d) no duplicate dates in remote daily.csv", len(dd) == len(set(dd)), "rows=%d" % len(dd))
 
-# unchanged data: nothing pushed
+# unchanged reading: since 2026-12-10 the status file is committed every run (one small commit per run)
+time.sleep(1.1)  # so last_checked (second precision) differs from the previous run
 before = g(bare, "rev-parse", "main")
 rc, out = run_box(box, fixture_for("2026-12-12"))
-check("same reading again: exit 0, 'no changes', nothing pushed",
-      rc == 0 and "no changes" in out and g(bare, "rev-parse", "main") == before, "exit=%d; %s" % (rc, out[-120:]))
+files = g(bare, "diff", "--name-only", before, "main").splitlines()
+check("same reading again: exit 0 or 2, only site/data/status.json committed",
+      rc in OK_EXITS and g(bare, "rev-parse", "main") != before and files == ["site/data/status.json"],
+      "exit=%d files=%s" % (rc, files))
 
 # no -X theirs / -X ours anywhere in the two scraper paths
 for rel in ("scripts/box_scrape.py", ".github/workflows/scrape.yml"):

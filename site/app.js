@@ -586,6 +586,60 @@
     el("now-src").textContent = "Source scope: Xcel Energy hydro page, Turtle-Flambeau Flowage, reading dated " + last.date + ". Xcel marks this data provisional.";
   }
 
+  // ---- "No new data today" + last checked (site/data/status.json, written by every scrape run) ----
+  // status.json: last_checked (UTC), last_checked_ct, checked_by, xcel_latest_date, stale.
+  // Rule (Andrew, Dec 10, 2026): when Xcel's newest reading date is older than today in
+  // America/Chicago, say "No new data today. Xcel last posted <date>. Last checked <time CT>."
+  // Otherwise show a small "Last checked <time CT>".
+  function ctDateOf(d) {
+    // YYYY-MM-DD of an instant in America/Chicago.
+    return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+  }
+  function fmtIsoDate(iso) {
+    var p = String(iso || "").split("-");
+    if (p.length !== 3) return String(iso || "");
+    return MONTHS[+p[1] - 1] + " " + (+p[2]) + ", " + p[0];
+  }
+  function checkedCtText(status) {
+    if (status && status.last_checked_ct) return status.last_checked_ct;
+    if (status && status.last_checked) {
+      var d = new Date(status.last_checked);
+      if (!isNaN(d.getTime())) {
+        return d.toLocaleString("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }) + " CT";
+      }
+    }
+    return "";
+  }
+  function dataStatusText(status, todayCt) {
+    // Returns { text, noNew } or null when there is no status.
+    if (!status || !status.xcel_latest_date) return null;
+    var checked = checkedCtText(status);
+    if (status.xcel_latest_date < todayCt) {
+      return { text: "No new data today. Xcel last posted " + fmtIsoDate(status.xcel_latest_date) + "." +
+                     (checked ? " Last checked " + checked + "." : " Last checked: not recorded yet."), noNew: true };
+    }
+    return checked ? { text: "Last checked " + checked, noNew: false } : null;
+  }
+  function renderDataStatus(status, now) {
+    var box = el("data-status");
+    if (!box) return;
+    var r = dataStatusText(status, ctDateOf(now || new Date()));
+    if (!r) { box.hidden = true; box.textContent = ""; return; }
+    box.textContent = r.text;
+    box.className = "data-status" + (r.noNew ? " no-new" : "");
+    box.hidden = false;
+  }
+  function loadDataStatus() {
+    // Network first, never from the HTTP cache (GitHub Pages sends max-age=600).
+    return fetch("data/status.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) {
+      if (!r.ok) return null;
+      return r.json();
+    }).catch(function () { return null; });
+  }
+  function refreshDataStatus() {
+    loadDataStatus().then(function (status) { renderDataStatus(status); });
+  }
+
   // ---- feedback (mailto) -------------------------------------------------
   // The address is put together here so it is not written as one string in the HTML.
   function feedbackAddress() {
@@ -662,6 +716,10 @@
 
   setupCopyWidget();
   registerServiceWorker();
+  refreshDataStatus();
+  // Re-check when the page comes back to the foreground (iPhone home-screen app) and every 15 min.
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) refreshDataStatus(); });
+  setInterval(refreshDataStatus, 15 * 60 * 1000);
   setupFeedback(); // works even before (or without) the data; the date line is added after the load
   // data/daily.csv = scraped readings + hand-copied Xcel readings merged into one daily series (built by scripts/build_site_data.py).
   // If it is missing, fall back to the scraped-only readings.csv.
