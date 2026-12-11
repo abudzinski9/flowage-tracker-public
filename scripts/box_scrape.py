@@ -97,8 +97,8 @@ def run(cmd, cwd=ROOT, **kw):
     return subprocess.run(cmd, capture_output=True, text=True, cwd=cwd, **kw)
 
 
-def git(args, cwd=ROOT):
-    return run(["git"] + args, cwd=cwd)
+def git(args, cwd=None):
+    return run(["git"] + args, cwd=cwd or ROOT)  # ROOT read at call time (tests repoint it)
 
 
 def say(text):
@@ -408,8 +408,12 @@ def main():
 
 def stale_exit():
     """Apply the stale check (scripts/stale_check.py) to origin/main's data/readings.csv.
-    Returns 0 when fresh, EXIT_STALE (2) when stale or unreadable."""
-    ok, _ = fetch_origin_main()
+    Returns 0 when fresh, EXIT_STALE (2) only when the data is really stale, and 1 (failure) when
+    the check itself cannot run: fetch failed, origin/main unreadable, or the readings unparsable."""
+    ok, detail = fetch_origin_main()
+    if not ok:
+        say("FAIL stale check: cannot fetch origin/main: %s" % detail)
+        return 1
     try:
         p = subprocess.run(["git", "show", "origin/main:data/readings.csv"], cwd=ROOT, capture_output=True)
         if p.returncode != 0:
@@ -422,8 +426,8 @@ def stale_exit():
         finally:
             os.unlink(f.name)
     except Exception as err:
-        say("STALE: cannot check readings: %s" % err)
-        return EXIT_STALE
+        say("FAIL stale check: cannot check readings: %s" % err)
+        return 1
     say(msg)
     return EXIT_STALE if stale else 0
 

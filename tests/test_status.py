@@ -134,5 +134,43 @@ check("scrape failure: exit 1 and nothing pushed", p.returncode == 1 and g(bare,
       "exit=%d" % p.returncode)
 shutil.rmtree(tmp)
 
+
+# ---- stale_exit(): exit 2 only for really stale data; 1 when the check cannot run (Dec 11, Lemon LOW) ----
+import types
+tmp, bare, box = setup_bare()
+saved_root = box_scrape.ROOT
+box_scrape.ROOT = box
+rc = box_scrape.stale_exit()
+check("stale_exit: really stale data (fixture clone) returns 2", rc == 2, "rc=%s" % rc)
+orig_fetch = box_scrape.fetch_origin_main
+box_scrape.fetch_origin_main = lambda: (False, "simulated fetch failure")
+rc = box_scrape.stale_exit()
+check("stale_exit: fetch failure returns 1, not 2", rc == 1, "rc=%s" % rc)
+box_scrape.fetch_origin_main = orig_fetch
+g(box, "remote", "set-url", "origin", os.path.join(tmp, "nope.git"))
+rc = box_scrape.stale_exit()
+check("stale_exit: unreachable origin returns 1, not 2", rc == 1, "rc=%s" % rc)
+g(box, "remote", "set-url", "origin", bare)
+g(bare, "update-ref", "-d", "refs/heads/main") if False else None
+box_scrape.ROOT = os.path.join(tmp, "empty")
+os.makedirs(box_scrape.ROOT); g(box_scrape.ROOT, "init", "-q")
+box_scrape.fetch_origin_main = lambda: (True, "")
+rc = box_scrape.stale_exit()
+check("stale_exit: origin/main unreadable (no such ref) returns 1, not 2", rc == 1, "rc=%s" % rc)
+box_scrape.fetch_origin_main = orig_fetch
+box_scrape.ROOT = saved_root
+shutil.rmtree(tmp)
+
+# ---- scrape.yml: exit 2 is success in the scrape step, stale step still owns red ----
+wf = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".github", "workflows", "scrape.yml")).read()
+check("scrape.yml: scrape step maps exit 2 to success and keeps other codes",
+      '|| rc=$?' in wf and '"$rc" -eq 2' in wf and 'exit "$rc"' in wf)
+check("scrape.yml: stale-data step still present, runs always, no continue-on-error",
+      "stale_check.py --max-age-hours 30" in wf and "continue-on-error" not in wf)
+# run the shell snippet's logic for rc 0,1,2,3
+snippet = 'rc=0; (exit $T) || rc=$?; if [ "$rc" -eq 2 ]; then rc=0; fi; exit "$rc"'
+got = {t: subprocess.run(["bash", "-e", "-c", snippet], env=dict(os.environ, T=str(t))).returncode for t in (0, 1, 2, 3)}
+check("exit-code mapping: 0->0, 1->1, 2->0, 3->3", got == {0: 0, 1: 1, 2: 0, 3: 3}, str(got))
+
 print("\n%d failure(s)" % len(fails))
 sys.exit(1 if fails else 0)

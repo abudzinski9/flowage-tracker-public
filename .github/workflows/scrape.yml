@@ -35,8 +35,17 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          python3 scripts/box_scrape.py --label "reading"
-      # always(): also when the publish step exited 2 (stale), so the new status.json is deployed.
+          # Exit 2 = stale data, published fine. Not a failure of this step: the stale-data step
+          # below owns the red signal, so one stale day makes one failed step, not two.
+          # Any other non-zero exit (1 = scrape, guard, push or stale-check failure) stays red.
+          rc=0
+          python3 scripts/box_scrape.py --label "reading" || rc=$?
+          if [ "$rc" -eq 2 ]; then
+            echo "scrape step: exit 2 (stale data) treated as success; the stale-data step reports it"
+            rc=0
+          fi
+          exit "$rc"
+      # always(): also if the publish step failed after pushing, so a pushed status.json is deployed.
       - name: Redeploy the site when data or the status file changed
         if: always() && steps.commit.outputs.changed == 'true'
         env:
