@@ -137,6 +137,10 @@ shutil.rmtree(tmp)
 
 # ---- stale_exit(): exit 2 only for really stale data; 1 when the check cannot run (Dec 11, Lemon LOW) ----
 import types
+import tempfile
+_tmplog = tempfile.NamedTemporaryFile(delete=False, suffix='.log'); _tmplog.close()
+_saved_log = box_scrape.LOG
+box_scrape.LOG = _tmplog.name
 tmp, bare, box = setup_bare()
 saved_root = box_scrape.ROOT
 box_scrape.ROOT = box
@@ -159,6 +163,8 @@ rc = box_scrape.stale_exit()
 check("stale_exit: origin/main unreadable (no such ref) returns 1, not 2", rc == 1, "rc=%s" % rc)
 box_scrape.fetch_origin_main = orig_fetch
 box_scrape.ROOT = saved_root
+box_scrape.LOG = _saved_log
+os.unlink(_tmplog.name)
 shutil.rmtree(tmp)
 
 # ---- scrape.yml: exit 2 is success in the scrape step, stale step still owns red ----
@@ -167,8 +173,13 @@ check("scrape.yml: scrape step maps exit 2 to success and keeps other codes",
       '|| rc=$?' in wf and '"$rc" -eq 2' in wf and 'exit "$rc"' in wf)
 check("scrape.yml: stale-data step still present, runs always, no continue-on-error",
       "stale_check.py --max-age-hours 30" in wf and "continue-on-error" not in wf)
+_i = wf.index("stale_check.py --max-age-hours 30")
+check("scrape.yml: stale step carries if: always()", "if: always()" in wf[max(0, _i - 300):_i])
 # run the shell snippet's logic for rc 0,1,2,3
-snippet = 'rc=0; (exit $T) || rc=$?; if [ "$rc" -eq 2 ]; then rc=0; fi; exit "$rc"'
+import re
+_m = re.search(r'python3 scripts/box_scrape.py[^\n]*\|\| rc=\$\?\n(.*?exit "\$rc")', wf, re.S)
+check("scrape.yml: found the real scrape-step snippet", _m is not None)
+snippet = "rc=0; (exit $T) || rc=$?\n" + "\n".join(l.strip() for l in _m.group(1).split("\n") if not l.strip().startswith("echo"))
 got = {t: subprocess.run(["bash", "-e", "-c", snippet], env=dict(os.environ, T=str(t))).returncode for t in (0, 1, 2, 3)}
 check("exit-code mapping: 0->0, 1->1, 2->0, 3->3", got == {0: 0, 1: 1, 2: 0, 3: 3}, str(got))
 
