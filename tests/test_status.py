@@ -177,9 +177,9 @@ _i = wf.index("stale_check.py --max-age-hours 30")
 check("scrape.yml: stale step carries if: always()", "if: always()" in wf[max(0, _i - 300):_i])
 # run the shell snippet's logic for rc 0,1,2,3
 import re
-_m = re.search(r'python3 scripts/box_scrape.py[^\n]*\|\| rc=\$\?\n(.*?exit "\$rc")', wf, re.S)
-check("scrape.yml: found the real scrape-step snippet", _m is not None)
-snippet = "rc=0; (exit $T) || rc=$?\n" + "\n".join(l.strip() for l in _m.group(1).split("\n") if not l.strip().startswith("echo"))
+_m = re.search(r'^[ \t]*(rc=0\n[ \t]*)python3 scripts/box_scrape.py[^\n]*\|\| rc=\$\?\n(.*?exit "\$rc")', wf, re.S | re.M)
+check("scrape.yml: found the real scrape-step snippet (from rc=0 through exit)", _m is not None)
+snippet = "rc=0\n(exit $T) || rc=$?\n" + "\n".join(l.strip() for l in _m.group(2).split("\n") if not l.strip().startswith("echo"))
 got = {t: subprocess.run(["bash", "-e", "-c", snippet], env=dict(os.environ, T=str(t))).returncode for t in (0, 1, 2, 3)}
 check("exit-code mapping: 0->0, 1->1, 2->0, 3->3", got == {0: 0, 1: 1, 2: 0, 3: 3}, str(got))
 
