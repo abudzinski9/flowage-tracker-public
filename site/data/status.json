@@ -1,9 +1,9 @@
 {
- "last_checked": "2026-12-15T18:09:25Z",
- "last_checked_ct": "Dec 15, 2026, 12:09 PM CT",
- "checked_by": "box",
+ "last_checked": "2026-12-15T23:17:03Z",
+ "last_checked_ct": "Dec 15, 2026, 5:17 PM CT",
+ "checked_by": "github",
  "xcel_latest_date": "2026-12-14",
  "xcel_published_utc": "2026-12-14T17:12:03.000Z",
- "stale": false,
- "stale_hours": 25.0
+ "stale": true,
+ "stale_hours": 30.1
 }
