@@ -5,132 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Turtle-Flambeau Flowage water level</title>
-<link rel="stylesheet" href="style.css">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
-<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
-<meta name="theme-color" content="#16355f">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="Flowage">
+<style>
+  body { font-family: "Trebuchet MS", sans-serif; margin: 2rem auto; max-width: 36rem; padding: 0 1rem; color: #16355f; line-height: 1.45; }
+  a { color: #da2c3f; }
+</style>
 </head>
 <body>
-<header class="top">
   <h1>Turtle-Flambeau Flowage</h1>
-  <p class="sub">Water level, dam outflow and water temperature, tracked over time</p>
-  <p id="stamp" class="stamp">Loading…</p>
-  <p id="data-status" class="data-status" role="status" aria-live="polite" hidden></p>
-</header>
-
-<main>
-  <section class="card" id="now" aria-labelledby="now-h">
-    <h2 id="now-h">Right now</h2>
-    <div class="now-grid">
-      <div id="gauge" class="gauge" aria-hidden="true"></div>
-      <div class="now-nums">
-        <div class="big"><span id="now-elev">–</span><small> ft</small></div>
-        <div class="label">Lake level (feet above sea level)</div>
-        <div id="now-below" class="note"></div>
-        <div class="pair">
-          <div><div class="mid"><span id="now-flow">–</span><small> cfs</small></div><div class="label">Dam outflow</div></div>
-          <div><div class="mid"><span id="now-temp">–</span><small> °F</small></div><div class="label">Water temp</div></div>
-        </div>
-        <div id="now-change" class="note"></div>
-      </div>
-    </div>
-    <p id="now-src" class="scope"></p>
-  </section>
-
-  <section class="card" aria-labelledby="elev-h">
-    <h2 id="elev-h">Lake level over time</h2>
-    <div class="win" data-chart="elev" role="group" aria-label="Time window"></div>
-    <div class="chart-wrap"><svg id="chart-elev" class="chart" role="img" aria-label="Lake level over time"></svg></div>
-    <p id="info-elev" class="info">Tap a dot to see its date, value and source.</p>
-    <div id="legend-elev" class="legend"></div>
-    <p id="scope-elev" class="scope"></p>
-  </section>
-
-  <section class="card" aria-labelledby="flow-h">
-    <h2 id="flow-h">Dam outflow over time</h2>
-    <div class="win" data-chart="flow" role="group" aria-label="Time window"></div>
-    <div class="chart-wrap"><svg id="chart-flow" class="chart" role="img" aria-label="Dam outflow over time"></svg></div>
-    <p id="info-flow" class="info">Tap a dot to see its date, value and source.</p>
-    <div id="legend-flow" class="legend"></div>
-    <p id="scope-flow" class="scope"></p>
-  </section>
-
-  <section class="card" aria-labelledby="temp-h">
-    <h2 id="temp-h">Water temperature over time</h2>
-    <div class="win" data-chart="temp" role="group" aria-label="Time window"></div>
-    <div class="chart-wrap"><svg id="chart-temp" class="chart" role="img" aria-label="Water temperature over time"></svg></div>
-    <p id="info-temp" class="info">Tap a dot to see its date, value and source.</p>
-    <div id="legend-temp" class="legend"></div>
-    <p id="scope-temp" class="scope"></p>
-  </section>
-
-  <section class="card" aria-labelledby="season-h">
-    <h2 id="season-h">Same time of year, other years</h2>
-    <p class="plain">Each colour is one year. Left to right is January to December, so you can see if this year is higher or lower than other years at the same time.</p>
-    <div class="chart-wrap"><svg id="chart-season" class="chart" role="img" aria-label="Lake level by day of year, one colour per year"></svg></div>
-    <p id="info-season" class="info">Tap a dot to see its date, value and source.</p>
-    <div id="legend-season" class="legend"></div>
-    <p id="scope-season" class="scope"></p>
-  </section>
-
-  <section class="card" aria-labelledby="usgs-h">
-    <h2 id="usgs-h">Old river flow records (different measurement)</h2>
-    <p class="plain">These are USGS river gauge readings from long ago, 1914 to 1961. They measure the river, not the dam, so they are shown on their own and are not mixed with the outflow above.</p>
-    <div class="win" data-chart="usgs" role="group" aria-label="Gauge"></div>
-    <div class="chart-wrap"><svg id="chart-usgs" class="chart" role="img" aria-label="USGS river flow history"></svg></div>
-    <p id="info-usgs" class="info">Tap the chart to see the nearest day.</p>
-    <p id="scope-usgs" class="scope"></p>
-  </section>
-
-  <section class="card" aria-labelledby="about-h">
-    <h2 id="about-h">About this data</h2>
-    <ul class="about">
-      <li>Xcel Energy posts the lake level, dam outflow and water temperature on its website each day. This site saves that reading once a day. Xcel says the numbers are provisional and can be revised.</li>
-      <li>Older readings come from saved copies of Xcel's old page (2015 to 2020) and one number quoted in a 2026 association newsletter. Gaps are real gaps: nothing is filled in or estimated.</li>
-      <li>Dotted lines on the lake-level chart are limits and targets from public documents: full pool 1572 ft, refill target 1571.5 ft by April 20, and the 4 ft summer drawdown limit (1568 ft).</li>
-      <li>Data files: <a href="data/readings.csv">daily readings</a> · <a href="data/history.csv">history</a>.</li>
-    </ul>
-  </section>
-
-  <section class="card" id="get-app" aria-labelledby="get-app-h">
-    <h2 id="get-app-h">Get the app and widget</h2>
-    <details class="howto">
-      <summary>App: add this site to your iPhone home screen</summary>
-      <ol class="steps">
-        <li>Open this site in Safari.</li>
-        <li>Tap the Share button (the square with an arrow pointing up).</li>
-        <li>Tap "Add to Home Screen", then tap "Add".</li>
-      </ol>
-    </details>
-    <details class="howto">
-      <summary>Widget: show the water level on your home screen</summary>
-      <ol class="steps">
-        <li>Install the free app Scriptable from the App Store.</li>
-        <li>Open the <a id="widget-script-link" href="widget/flowage-widget.js">widget script</a> and copy all of the code, or tap "Copy widget code" below.</li>
-        <li>Open Scriptable, tap + to create a new script, paste the code, and name it "Flowage".</li>
-        <li>Long-press an empty spot on your home screen, tap +, search for Scriptable, and add the small or medium Scriptable widget.</li>
-        <li>Long-press the new widget, tap "Edit Widget", and pick the "Flowage" script.</li>
-      </ol>
-      <p class="copy-row">
-        <button type="button" class="fb-btn" id="copy-widget" data-script="widget/flowage-widget.js">Copy widget code</button>
-      </p>
-      <p class="copy-status" id="copy-status" role="status" aria-live="polite"></p>
-    </details>
-  </section>
-
-  <section class="card" id="feedback" aria-labelledby="feedback-h">
-    <h2 id="feedback-h">Feedback</h2>
-    <p class="plain">Send a note if something on this page looks wrong or if you want to see something added.</p>
-    <p class="fb-row"><a class="fb-btn" id="feedback-link" href="#feedback">Send feedback by email</a></p>
-    <p class="fb-fallback" id="feedback-fallback" hidden>No mail app? Write to <span id="feedback-addr"></span></p>
-  </section>
-</main>
-<footer class="foot">Data source: Xcel Energy hydro page, Wayback Machine, USGS, TFFTL.</footer>
-<script src="app.js"></script>
+  <p>This page has moved. The tracker is now at <a href="https://flowage-tracker.apps.grok.bot/">https://flowage-tracker.apps.grok.bot/</a>.</p>
+  <p>The data files on this address are still served, including <a href="data/readings.csv">data/readings.csv</a>.</p>
 </body>
 </html>
