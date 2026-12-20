@@ -1,9 +1,9 @@
 {
- "last_checked": "2026-12-19T18:05:24Z",
- "last_checked_ct": "Dec 19, 2026, 12:05 PM CT",
+ "last_checked": "2026-12-20T00:48:39Z",
+ "last_checked_ct": "Dec 19, 2026, 6:48 PM CT",
  "checked_by": "box",
  "xcel_latest_date": "2026-12-18",
  "xcel_published_utc": "2026-12-18T16:37:13.000Z",
- "stale": false,
- "stale_hours": 25.5
+ "stale": true,
+ "stale_hours": 32.2
 }
